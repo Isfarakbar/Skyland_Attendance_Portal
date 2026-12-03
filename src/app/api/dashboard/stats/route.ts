@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
+import { withSmallAvatars } from '@/lib/avatar';
 import Attendance from '@/models/Attendance';
 import User from '@/models/User';
 import LeaveRequest from '@/models/LeaveRequest';
@@ -120,7 +121,7 @@ export async function GET() {
     const onLeaveToday = approvedLeaves.length;
     const absentToday = absentEmployees.length;
 
-    return NextResponse.json({
+    return NextResponse.json(await withSmallAvatars({
       success: true,
       stats: {
         totalEmployees,
@@ -135,7 +136,7 @@ export async function GET() {
       absentEmployees,
       approvedLeavesToday: approvedLeaves,
       recentTasks,
-    });
+    }));
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Error fetching dashboard stats';
     return NextResponse.json({ success: false, error: message }, { status: 500 });

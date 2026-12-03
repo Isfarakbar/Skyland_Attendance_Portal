@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { CheckCircle2, AlertCircle, LogIn, LogOut, Building, Home, Clock, ClipboardList, X, Navigation } from 'lucide-react';
 import { format } from 'date-fns';
 import { countWords, validateReport, REPORT_MAX_WORDS, REPORT_MIN_WORDS } from '@/lib/taskReportRules';
+import { GPS_GOOD_ACCURACY_M, GPS_MAX_ACCURACY_M, GPS_WAIT_MS } from '@/lib/locationRules';
 
 interface FieldCheckInWidgetProps {
   todayData: {
@@ -27,6 +28,7 @@ export default function FieldCheckInWidget({ todayData, onRefresh }: FieldCheckI
   const [busy, setBusy] = useState<'check-in' | 'check-out' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
 
   // Check-out report form
   const [showReport, setShowReport] = useState(false);
@@ -56,31 +58,45 @@ export default function FieldCheckInWidget({ todayData, onRefresh }: FieldCheckI
     };
   }, [onRefresh, todayData?.todayDate]);
 
-  // GPS: try a precise fix first, then fall back to a coarse one (indoors)
+  // Exact GPS only: keep listening until a reading is precise enough, never fall back
+  // to rough network location (which can be kilometres off).
   const acquireLiveGps = (onSuccess: (coords: GeolocationCoordinates) => void, onError: (msg: string) => void) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       onError('Location is not available on this device. Please turn on GPS / Location.');
       return;
     }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => onSuccess(pos.coords),
+    let best: GeolocationCoordinates | null = null;
+    let done = false;
+    const finish = (fn: () => void) => {
+      if (done) return;
+      done = true;
+      navigator.geolocation.clearWatch(watchId);
+      clearTimeout(timer);
+      setGpsAccuracy(null);
+      fn();
+    };
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        if (!best || pos.coords.accuracy < best.accuracy) best = pos.coords;
+        setGpsAccuracy(Math.round(best.accuracy));
+        if (best.accuracy <= GPS_GOOD_ACCURACY_M) finish(() => onSuccess(best!));
+      },
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
-          onError('Location permission denied. Turn on Location and allow it for this site, then try again.');
-          return;
+          finish(() => onError('Location permission denied. Turn on Location (with Precise Location) and allow it for this site, then try again.'));
         }
-        navigator.geolocation.getCurrentPosition(
-          (fallbackPos) => onSuccess(fallbackPos.coords),
-          (fallbackErr) => {
-            if (fallbackErr.code === fallbackErr.PERMISSION_DENIED) onError('Location permission denied. Turn on Location and allow it for this site.');
-            else if (fallbackErr.code === fallbackErr.TIMEOUT) onError('Location took too long. Make sure Location is ON and tap again.');
-            else onError('Could not get your location. Location must be ON to mark attendance.');
-          },
-          { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
-        );
+        // other errors: keep waiting for the timer, the GPS may still lock on
       },
-      { enableHighAccuracy: true, timeout: 7000, maximumAge: 30000 }
+      { enableHighAccuracy: true, timeout: GPS_WAIT_MS, maximumAge: 0 }
     );
+    const timer = setTimeout(() => {
+      finish(() => {
+        if (best && best.accuracy <= GPS_MAX_ACCURACY_M) onSuccess(best);
+        else onError(best
+          ? `Could not get your exact location (best was ±${Math.round(best.accuracy)} m, needs ${GPS_MAX_ACCURACY_M} m or better). Turn on Precise Location, move near a window or outside, and try again.`
+          : 'Could not get your GPS location. Make sure Location is ON, then try again near a window or outside.');
+      });
+    }, GPS_WAIT_MS);
   };
 
   const send = (action: 'check-in' | 'check-out', extra: Record<string, unknown>, onDone: (ok: boolean, data: any) => void) => {
@@ -246,7 +262,13 @@ export default function FieldCheckInWidget({ todayData, onRefresh }: FieldCheckI
         </button>
       </div>
 
-      {isCheckedIn && !isCheckedOut && (
+      {busy && (
+        <p className="text-xs text-sky-300 text-center font-semibold">
+          Getting your exact location{gpsAccuracy !== null ? ` · ±${gpsAccuracy} m` : '…'}
+        </p>
+      )}
+
+      {isCheckedIn && !isCheckedOut && !busy && (
         <p className="text-[11px] text-slate-500 text-center">You will be asked for a short report of today&apos;s work before checking out.</p>
       )}
 
@@ -332,7 +354,7 @@ export default function FieldCheckInWidget({ todayData, onRefresh }: FieldCheckI
               <button type="button" onClick={submitReportAndCheckOut} disabled={!!busy || overLimit || words < REPORT_MIN_WORDS}
                 className="py-3 rounded-2xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black text-sm flex items-center justify-center gap-2 cursor-pointer">
                 {busy === 'check-out' ? (
-                  <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Checking out…</>
+                  <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> {gpsAccuracy !== null ? `Locating ±${gpsAccuracy} m` : 'Checking out…'}</>
                 ) : (
                   <><Navigation className="w-4 h-4" /> Submit &amp; Check Out</>
                 )}

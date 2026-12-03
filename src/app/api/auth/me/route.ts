@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession, setSessionCookie, removeSessionCookie } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
+import { normalizeAvatar, withSmallAvatars } from '@/lib/avatar';
 import User from '@/models/User';
 
 export async function GET() {
@@ -43,7 +44,7 @@ export async function GET() {
         department: user.department,
         designation: user.designation,
         phone: user.phone || '',
-        avatarUrl: user.avatarUrl || '',
+        avatarUrl: (await withSmallAvatars({ avatarUrl: user.avatarUrl || '' })).avatarUrl,
         bio: user.bio || '',
         emergencyContact: user.emergencyContact || '',
         emergencyRelation: user.emergencyRelation || 'Family',
@@ -85,7 +86,10 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ success: false, error: 'Invalid request' }, { status: 400 });
+    }
     const {
       name,
       phone,
@@ -127,7 +131,13 @@ export async function PUT(req: NextRequest) {
     // Fields ANY employee can update (Personal contact, profile & bank deposit)
     if (name !== undefined) updateFields.name = name.trim();
     if (phone !== undefined) updateFields.phone = phone.trim();
-    if (avatarUrl !== undefined) updateFields.avatarUrl = avatarUrl.trim();
+    if (avatarUrl !== undefined) {
+      try {
+        updateFields.avatarUrl = await normalizeAvatar(avatarUrl);
+      } catch (e) {
+        return NextResponse.json({ success: false, error: e instanceof Error ? e.message : 'Invalid photo' }, { status: 400 });
+      }
+    }
     if (bio !== undefined) updateFields.bio = bio.trim();
     if (emergencyContact !== undefined) updateFields.emergencyContact = emergencyContact.trim();
     if (emergencyRelation !== undefined) updateFields.emergencyRelation = emergencyRelation.trim();
@@ -158,7 +168,7 @@ export async function PUT(req: NextRequest) {
     const updatedUser = await User.findByIdAndUpdate(
       session.userId,
       { $set: updateFields },
-      { new: true }
+      { returnDocument: 'after' }
     ).select('-password');
 
     if (!updatedUser) {

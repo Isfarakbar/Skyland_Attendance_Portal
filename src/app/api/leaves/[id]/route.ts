@@ -122,7 +122,7 @@ export async function PUT(
                   ...(existingAtt?.source ? {} : { source: 'WEB' }),
                 },
               },
-              { upsert: true, new: true }
+              { upsert: true, returnDocument: 'after' }
             );
           }
         }

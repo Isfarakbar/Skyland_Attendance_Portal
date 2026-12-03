@@ -102,7 +102,7 @@ export default function AdminDashboardView({
             </div>
           </div>
           <p className="text-2xl sm:text-3xl font-black text-white mt-2">
-            {stats?.totalEmployees || 0}
+            {stats ? stats.totalEmployees || 0 : '…'}
           </p>
           <div className="text-[11px] text-slate-400 font-medium mt-1">
             Active registered employees
@@ -118,7 +118,7 @@ export default function AdminDashboardView({
             </div>
           </div>
           <p className="text-2xl sm:text-3xl font-black text-emerald-400 mt-2">
-            {stats?.presentToday || 0}
+            {stats ? stats.presentToday || 0 : '…'}
           </p>
           <div className="text-[11px] text-emerald-300 font-medium mt-1">
             Checked in today
@@ -134,7 +134,7 @@ export default function AdminDashboardView({
             </div>
           </div>
           <p className="text-2xl sm:text-3xl font-black text-amber-300 mt-2">
-            {stats?.lateToday || 0}
+            {stats ? stats.lateToday || 0 : '…'}
           </p>
           <p className="text-[11px] text-slate-400 font-medium mt-1">Arrived past shift start</p>
         </div>
@@ -148,7 +148,7 @@ export default function AdminDashboardView({
             </div>
           </div>
           <p className="text-2xl sm:text-3xl font-black text-rose-400 mt-2">
-            {stats?.absentToday || 0}
+            {stats ? stats.absentToday || 0 : '…'}
           </p>
           <p className="text-[11px] text-slate-400 font-medium mt-1">Not clocked in</p>
         </div>
@@ -162,7 +162,7 @@ export default function AdminDashboardView({
             </div>
           </div>
           <p className="text-2xl sm:text-3xl font-black text-purple-300 mt-2">
-            {stats?.pendingLeaves || 0}
+            {stats ? stats.pendingLeaves || 0 : '…'}
           </p>
           <button
             onClick={() => onOpenTab('reviews')}
@@ -199,7 +199,9 @@ export default function AdminDashboardView({
             </button>
           </div>
 
-          {presentEmployees.length === 0 ? (
+          {!stats ? (
+            <div className="py-8 text-center text-slate-500 text-xs">Loading today&apos;s attendance…</div>
+          ) : presentEmployees.length === 0 ? (
             <div className="py-8 text-center text-slate-500 text-xs">
               No employee attendance recorded yet today. Employees can mark attendance via the app (with GPS ON) or Admin can mark via &quot;Manual Desk Register&quot;.
             </div>

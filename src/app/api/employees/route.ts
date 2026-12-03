@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession, hashPassword } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
+import { withSmallAvatars } from '@/lib/avatar';
 import User from '@/models/User';
 import { generateNextEmployeeId } from '@/lib/attendanceUtils';
 
@@ -30,6 +31,7 @@ export async function GET() {
       .select(isManagement ? SENSITIVE_FIELDS : PUBLIC_DIRECTORY_FIELDS)
       .sort({ createdAt: -1 })
       .lean();
+    await withSmallAvatars(employees);
 
     return NextResponse.json({
       success: true,

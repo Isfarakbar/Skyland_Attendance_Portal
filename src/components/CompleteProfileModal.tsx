@@ -140,16 +140,35 @@ export default function CompleteProfileModal({
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      setError('Image must be less than 2MB');
+    if (!file.type.startsWith('image/')) {
+      setError('Please choose a photo (JPG or PNG)');
       return;
     }
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setAvatarUrl(reader.result as string);
+    if (file.size > 15 * 1024 * 1024) {
+      setError('Image must be less than 15MB');
+      return;
+    }
+    // Shrink on the phone before uploading: a 400px JPEG is plenty for a profile photo
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const size = 400;
+      const scale = Math.min(1, size / Math.min(img.width, img.height));
+      const w = Math.round(img.width * scale);
+      const h = Math.round(img.height * scale);
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext('2d')?.drawImage(img, 0, 0, w, h);
+      setAvatarUrl(canvas.toDataURL('image/jpeg', 0.85));
       setError(null);
+      URL.revokeObjectURL(url);
     };
-    reader.readAsDataURL(file);
+    img.onerror = () => {
+      setError('Could not read that image. Please try a JPG or PNG photo.');
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
   };
 
   const handleSaveAll = async () => {

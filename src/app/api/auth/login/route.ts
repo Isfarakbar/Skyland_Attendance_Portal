@@ -10,7 +10,7 @@ const FAILED_LOGIN_WINDOW_SECONDS = 15 * 60;
 
 export async function POST(req: NextRequest) {
   try {
-    const { email, password } = await req.json();
+    const { email, password } = await req.json().catch(() => ({}));
 
     if (!email || !password) {
       return NextResponse.json(
