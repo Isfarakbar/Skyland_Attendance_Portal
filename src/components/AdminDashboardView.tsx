@@ -1,24 +1,17 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Users,
   Clock,
   AlertTriangle,
-  CheckCircle2,
-  MapPin,
-  Building,
   RefreshCw,
-  Plus,
   Sliders,
-  Calendar,
-  CheckSquare,
   ShieldCheck,
   UserCheck,
   UserX,
   Palmtree,
   ArrowUpRight,
-  Fingerprint,
 } from 'lucide-react';
 
 interface AdminDashboardViewProps {
@@ -34,9 +27,7 @@ interface AdminDashboardViewProps {
 
 export default function AdminDashboardView({
   stats,
-  lateEmployees,
   presentEmployees,
-  absentEmployees,
   recentTasks,
   onOpenTab,
   onRefresh,

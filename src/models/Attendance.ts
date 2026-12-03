@@ -28,6 +28,8 @@ export interface IAttendance extends Document {
   totalBreakMinutes: number;
   notes?: string;
   employeeNote?: string;
+  /** True when the record only exists to hold an employee note (no real attendance mark yet). */
+  isNoteOnly?: boolean;
   hasConcession?: boolean;
   concessionReason?: string;
   concessionGrantedBy?: mongoose.Types.ObjectId;
@@ -97,6 +99,7 @@ const AttendanceSchema = new Schema<IAttendance>(
     regularizedReason: { type: String, default: '' },
     regularizedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     employeeNote: { type: String, default: '', maxlength: 50 },
+    isNoteOnly: { type: Boolean, default: false },
     hasConcession: { type: Boolean, default: false, index: true },
     concessionReason: { type: String, default: '' },
     concessionGrantedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },

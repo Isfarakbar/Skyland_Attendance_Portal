@@ -4,7 +4,7 @@ import { connectToDatabase } from '@/lib/mongodb';
 import Attendance from '@/models/Attendance';
 import CompanySettings from '@/models/CompanySettings';
 import { formatTimeInTimezone, DEFAULT_TIMEZONE } from '@/lib/attendanceUtils';
-import * as XLSX from 'xlsx';
+import { createWorkbook, addJsonSheet, workbookToBuffer } from '@/lib/excel';
 
 export async function GET(req: NextRequest) {
   try {
@@ -36,7 +36,6 @@ export async function GET(req: NextRequest) {
     const reportRows = records
       .filter((r) => ((r.user as any)?.role !== 'developer'))
       .map((r) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const user = (r.user as any) || {};
       const clockInStr = formatTimeInTimezone(r.clockIn, timezone);
       const clockOutStr = formatTimeInTimezone(r.clockOut, timezone);
@@ -59,11 +58,9 @@ export async function GET(req: NextRequest) {
     });
 
     // Create workbook
-    const worksheet = XLSX.utils.json_to_sheet(reportRows);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Attendance');
-
-    const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+    const workbook = createWorkbook();
+    addJsonSheet(workbook, 'Attendance', reportRows, [14, 24, 20, 20, 12, 14, 14, 12, 14, 12, 12, 16]);
+    const buffer = await workbookToBuffer(workbook);
 
     const filename = `Skyland_Attendance_${year}_${month || 'all'}.xlsx`;
 

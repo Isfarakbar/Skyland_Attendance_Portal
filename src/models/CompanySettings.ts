@@ -20,6 +20,9 @@ export interface ICompanySettings extends Document {
   taxExemptionThreshold?: number; // default: 50000 (PKR, used for flat rate mode)
   taxRate?: number; // default: 2.5 (%, used for flat rate mode)
   deskRegisterOrder?: string[]; // Array of userIds defining custom display sequence
+  countUnmarkedDaysAsAbsent?: boolean; // Working days with no attendance record count as an off in payroll
+  unmarkedAbsenceStartDate?: string; // 'YYYY-MM-DD' — unmarked days before this date are ignored
+  companyHolidays?: string[]; // 'YYYY-MM-DD' public/company holidays — never counted as offs
 }
 
 const CompanySettingsSchema = new Schema<ICompanySettings>(
@@ -43,6 +46,9 @@ const CompanySettingsSchema = new Schema<ICompanySettings>(
     taxExemptionThreshold: { type: Number, default: 50000 },
     taxRate: { type: Number, default: 2.5 },
     deskRegisterOrder: { type: [String], default: [] },
+    countUnmarkedDaysAsAbsent: { type: Boolean, default: true },
+    unmarkedAbsenceStartDate: { type: String, default: '2026-12-01' },
+    companyHolidays: { type: [String], default: [] },
   },
   {
     timestamps: true,

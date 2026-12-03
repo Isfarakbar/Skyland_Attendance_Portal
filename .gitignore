@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# biometric bridge local config & runtime data
+scripts/bridge_config.json
+scripts/last_event.bin

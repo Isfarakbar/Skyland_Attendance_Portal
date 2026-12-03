@@ -3,13 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   X,
-  User,
-  MapPin,
-  Building,
-  Briefcase,
-  Mail,
   Calendar,
-  DollarSign,
   Download,
   CheckCircle2,
   Clock,
@@ -17,7 +11,6 @@ import {
   FileText,
   Navigation,
   ExternalLink,
-  ShieldCheck,
   Trash2,
   ChevronDown,
   ChevronUp,

@@ -31,7 +31,7 @@ config = {
     "device_ip": "192.168.100.220",
     "device_port": 80,
     "device_user": "admin",
-    "device_pass": "admin123"
+    "device_pass": ""  # set in bridge_config.json (git-ignored) or env var
 }
 
 if os.path.exists(CONFIG_FILE):

@@ -102,6 +102,7 @@ export async function POST(req: NextRequest) {
       }
     } else {
       attendance.clockIn = now;
+      attendance.isNoteOnly = false;
       attendance.status = evaluatedStatus;
       attendance.source = 'WEB';
       attendance.isFieldCheckIn = true;

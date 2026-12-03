@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/mongodb';
 import User from '@/models/User';
 import { sendVerificationEmail } from '@/lib/email';
+import { generateOtp } from '@/lib/auth';
+import { getClientIp, rateLimitAll } from '@/lib/rateLimit';
+
+const GENERIC_OK = 'If this email belongs to an unverified account, a fresh 6-digit code has been sent.';
 
 export async function POST(req: NextRequest) {
   try {
@@ -14,41 +18,29 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    await connectToDatabase();
+    const normalizedEmail = String(email).toLowerCase().trim();
 
-    const normalizedEmail = email.toLowerCase().trim();
+    const blocked = await rateLimitAll([
+      [`resend:email:${normalizedEmail}`, 3, 15 * 60],
+      [`resend:ip:${getClientIp(req)}`, 10, 60 * 60],
+    ]);
+    if (blocked) return blocked;
+
+    await connectToDatabase();
     const user = await User.findOne({ email: normalizedEmail });
 
-    if (!user) {
-      return NextResponse.json(
-        { success: false, error: 'No account found with this email' },
-        { status: 404 }
-      );
+    // Only unverified, active accounts get a code; the response is identical either way
+    if (user && !user.isEmailVerified && user.isActive) {
+      user.verificationCode = generateOtp();
+      user.verificationCodeExpires = new Date(Date.now() + 15 * 60 * 1000);
+      user.codeAttempts = 0;
+      await user.save();
+      await sendVerificationEmail(user.email, user.name, user.verificationCode);
     }
 
-    if (user.isEmailVerified) {
-      return NextResponse.json(
-        { success: false, error: 'This email is already verified. You can log in.' },
-        { status: 400 }
-      );
-    }
-
-    // Generate new OTP
-    const verificationOtp = Math.floor(100000 + Math.random() * 900000).toString();
-    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
-
-    user.verificationCode = verificationOtp;
-    user.verificationCodeExpires = expiresAt;
-    await user.save();
-
-    await sendVerificationEmail(user.email, user.name, verificationOtp);
-
-    return NextResponse.json({
-      success: true,
-      message: 'A fresh 6-digit verification code has been sent to your email.',
-    });
+    return NextResponse.json({ success: true, message: GENERIC_OK });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Error resending verification code';
-    return NextResponse.json({ success: false, error: message }, { status: 500 });
+    console.error('resend-code error', error);
+    return NextResponse.json({ success: false, error: 'Error resending verification code' }, { status: 500 });
   }
 }

@@ -12,17 +12,14 @@ import {
   RefreshCw,
   Zap,
   Clock,
-  Radio,
   CheckCircle2,
   AlertCircle,
   Copy,
   Sliders,
-  ShieldCheck,
   UserCheck,
   UserX,
   Sparkles,
   UploadCloud,
-  FileSpreadsheet,
 } from 'lucide-react';
 
 interface Employee {
@@ -68,7 +65,7 @@ interface PunchRecord {
 
 export default function BiometricDeviceManager() {
   const [employees, setEmployees] = useState<Employee[]>([]);
-  const [device, setDevice] = useState<DeviceInfo | null>(null);
+  const [, setDevice] = useState<DeviceInfo | null>(null);
   const [recentPunches, setRecentPunches] = useState<PunchRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);

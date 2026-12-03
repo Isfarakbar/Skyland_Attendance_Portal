@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Users, Plus, Mail, Building, Briefcase, Search, DollarSign, Edit3, Check, X, MapPin, Eye, Trash2, Fingerprint, Laptop, ShieldCheck, Calendar } from 'lucide-react';
+import { Users, Plus, Mail, Building, Briefcase, Search, DollarSign, Edit3, Check, X, Eye, Trash2, Laptop, Calendar } from 'lucide-react';
 import EmployeeProfileModal from '@/components/EmployeeProfileModal';
 import AdminEditEmployeeModal from '@/components/AdminEditEmployeeModal';
 

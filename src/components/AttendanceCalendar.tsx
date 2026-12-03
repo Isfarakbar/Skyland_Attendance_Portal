@@ -6,21 +6,13 @@ import {
   ChevronRight,
   Calendar as CalendarIcon,
   Clock,
-  CheckCircle2,
-  AlertTriangle,
   AlertCircle,
   User as UserIcon,
   Save,
   Trash2,
   X,
-  Edit3,
   MapPin,
   Info,
-  Gift,
-  MessageSquare,
-  ShieldCheck,
-  Sparkles,
-  Check,
 } from 'lucide-react';
 
 interface AttendanceRecord {
@@ -36,6 +28,7 @@ interface AttendanceRecord {
   totalWorkMinutes: number;
   notes?: string;
   employeeNote?: string;
+  isNoteOnly?: boolean;
   hasConcession?: boolean;
   concessionReason?: string;
   concessionGrantedBy?: string;
@@ -326,6 +319,8 @@ export default function AttendanceCalendar({ currentUserId, userRole }: Attendan
   let concessionCount = 0;
 
   for (const r of records) {
+    // Placeholder records that only hold an employee note are not attendance marks
+    if (r.isNoteOnly && !r.clockIn && !r.hasConcession) continue;
     if (r.hasConcession) {
       concessionCount++;
     }
@@ -580,6 +575,14 @@ export default function AttendanceCalendar({ currentUserId, userRole }: Attendan
                       <div className="mt-1">
                         <span className="inline-block px-1.5 py-0.5 rounded-md font-bold text-[10px] bg-orange-950/80 text-orange-300 border border-orange-800">
                           Half Leave
+                        </span>
+                      </div>
+                    );
+                  } else if (record.isNoteOnly && !record.clockIn && !record.hasConcession) {
+                    badge = (
+                      <div className="mt-1">
+                        <span className="inline-block px-1.5 py-0.5 rounded-md font-semibold text-[10px] bg-slate-900 text-slate-400 border border-slate-700">
+                          Not Marked
                         </span>
                       </div>
                     );

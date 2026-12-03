@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Clock, CheckCircle2, AlertTriangle, AlertCircle, Calendar, ShieldCheck, Info } from 'lucide-react';
+import { Clock, CheckCircle2, Calendar, ShieldCheck } from 'lucide-react';
 import { format } from 'date-fns';
 
 interface ClockWidgetProps {

@@ -10,8 +10,6 @@ import {
   AlertCircle,
   Check,
   HelpCircle,
-  MapPin,
-  ExternalLink,
   Trash2,
   Eye,
   ChevronLeft,

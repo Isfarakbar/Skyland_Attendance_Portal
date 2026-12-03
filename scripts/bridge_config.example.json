@@ -1,0 +1,9 @@
+{
+  "portal_urls": [
+    "http://localhost:3000"
+  ],
+  "device_ip": "192.168.1.100",
+  "device_port": 37777,
+  "device_user": "admin",
+  "device_pass": "CHANGE_ME"
+}

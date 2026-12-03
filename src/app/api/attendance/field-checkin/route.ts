@@ -4,7 +4,7 @@ import { connectToDatabase } from '@/lib/mongodb';
 import Attendance from '@/models/Attendance';
 import User from '@/models/User';
 import CompanySettings from '@/models/CompanySettings';
-import { getTodayDateString, evaluateAttendanceStatus, DEFAULT_TIMEZONE, calculateWorkMinutes } from '@/lib/attendanceUtils';
+import { getTodayDateString, evaluateAttendanceStatus, DEFAULT_TIMEZONE, calculateWorkMinutes, calculateBreakMinutes } from '@/lib/attendanceUtils';
 
 export async function POST(req: NextRequest) {
   try {
@@ -66,8 +66,16 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: false, error: 'You have already checked out for today' }, { status: 400 });
       }
 
-      const workMins = calculateWorkMinutes(attendance.clockIn, now, attendance.totalBreakMinutes || 0);
+      // Close any break still open, otherwise it is never counted (mirrors punch-out)
+      const openBreak = attendance.breaks?.find((b) => !b.endTime);
+      if (openBreak) {
+        openBreak.endTime = now;
+        openBreak.durationMinutes = Math.max(0, Math.round((now.getTime() - new Date(openBreak.startTime).getTime()) / 60000));
+      }
+      const breakMins = calculateBreakMinutes(attendance.breaks || []);
+      const workMins = calculateWorkMinutes(attendance.clockIn, now, breakMins);
       attendance.clockOut = now;
+      attendance.totalBreakMinutes = breakMins;
       attendance.totalWorkMinutes = workMins;
 
       const halfDayHours = settings?.halfDayThresholdHours || 4;
@@ -149,6 +157,7 @@ export async function POST(req: NextRequest) {
       });
     } else {
       attendance.clockIn = now;
+      attendance.isNoteOnly = false;
       attendance.status = evaluatedStatus;
       attendance.isFieldCheckIn = true;
       attendance.workMode = selectedWorkMode;

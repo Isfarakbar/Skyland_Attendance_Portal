@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Palmtree, CheckCircle2, XCircle, Clock, MessageSquare, AlertCircle } from 'lucide-react';
+import { Palmtree } from 'lucide-react';
 import { format } from 'date-fns';
 
 interface LeaveApplication {
@@ -64,12 +64,21 @@ export default function LeaveApprovals() {
 
     setActionLoading(true);
     try {
-      const res = await fetch(`/api/leaves/${reviewModal.leave._id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: reviewModal.action, reviewNote: reviewNote.trim() }),
-      });
-      const data = await res.json();
+      const submit = (confirmOverdraw: boolean) =>
+        fetch(`/api/leaves/${reviewModal.leave._id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: reviewModal.action, reviewNote: reviewNote.trim(), confirmOverdraw }),
+        }).then((r) => r.json());
+
+      let data = await submit(false);
+      // Server asks for explicit confirmation when approval exceeds the leave balance
+      if (!data.success && data.requiresConfirmation) {
+        if (!window.confirm(`${data.error}
+
+Approve anyway?`)) return;
+        data = await submit(true);
+      }
       if (data.success) {
         setReviewModal(null);
         fetchLeaves();

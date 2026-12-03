@@ -2,11 +2,10 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { jwtVerify } from 'jose';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'skyland_super_secret_jwt_key_2026_portal';
-const key = new TextEncoder().encode(JWT_SECRET);
+import { getJwtKey } from '@/lib/jwtKey';
 const COOKIE_NAME = 'skyland_token';
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get(COOKIE_NAME)?.value;
 
@@ -14,7 +13,7 @@ export async function middleware(request: NextRequest) {
 
   if (token) {
     try {
-      const { payload } = await jwtVerify(token, key, {
+      const { payload } = await jwtVerify(token, getJwtKey(), {
         algorithms: ['HS256'],
       });
       if (payload && payload.userId) {

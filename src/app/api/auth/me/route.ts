@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSession, setSessionCookie } from '@/lib/auth';
+import { getSession, setSessionCookie, removeSessionCookie } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
 import User from '@/models/User';
 
@@ -7,12 +7,16 @@ export async function GET() {
   try {
     const session = await getSession();
     if (!session) {
+      // Clear the cookie too: otherwise the proxy still sees a valid JWT and bounces
+      // /login straight back to /dashboard (redirect loop for deactivated users).
+      await removeSessionCookie();
       return NextResponse.json({ success: false, user: null }, { status: 401 });
     }
 
     await connectToDatabase();
     const user = await User.findById(session.userId).select('-password');
     if (!user || !user.isActive) {
+      await removeSessionCookie();
       return NextResponse.json({ success: false, user: null }, { status: 401 });
     }
 

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/mongodb';
 import User from '@/models/User';
-import { hashPassword } from '@/lib/auth';
+import { hashPassword, MAX_CODE_ATTEMPTS } from '@/lib/auth';
+import { getClientIp, rateLimit } from '@/lib/rateLimit';
 
 export async function POST(req: NextRequest) {
   try {
@@ -21,26 +22,36 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const blocked = await rateLimit(`reset:ip:${getClientIp(req)}`, 30, 15 * 60);
+    if (blocked) return blocked;
+
     await connectToDatabase();
 
     const normalizedEmail = email.toLowerCase().trim();
     const user = await User.findOne({ email: normalizedEmail });
 
-    if (!user) {
+    // One generic answer for unknown, deactivated or code-less accounts (no account discovery)
+    if (!user || !user.isActive || !user.resetPasswordCode) {
       return NextResponse.json(
-        { success: false, error: 'Invalid email or reset code' },
+        { success: false, error: 'Invalid or expired reset code. Please request a new code.' },
         { status: 400 }
       );
     }
 
-    if (!user.isActive) {
-      return NextResponse.json(
-        { success: false, error: 'Account is deactivated. Please contact HR.' },
-        { status: 403 }
-      );
-    }
-
-    if (!user.resetPasswordCode || user.resetPasswordCode !== code.trim()) {
+    if (user.resetPasswordCode !== String(code).trim()) {
+      // Brute-force protection: invalidate the code after too many wrong guesses
+      user.codeAttempts = (user.codeAttempts || 0) + 1;
+      if (user.codeAttempts >= MAX_CODE_ATTEMPTS) {
+        user.resetPasswordCode = undefined;
+        user.resetPasswordExpires = undefined;
+        user.codeAttempts = 0;
+        await user.save();
+        return NextResponse.json(
+          { success: false, error: 'Too many incorrect attempts. Please request a new reset code.' },
+          { status: 429 }
+        );
+      }
+      await user.save();
       return NextResponse.json(
         { success: false, error: 'Invalid security code. Please check your email.' },
         { status: 400 }
@@ -59,6 +70,7 @@ export async function POST(req: NextRequest) {
     user.password = hashedPassword;
     user.resetPasswordCode = undefined;
     user.resetPasswordExpires = undefined;
+    user.codeAttempts = 0;
     await user.save();
 
     return NextResponse.json({

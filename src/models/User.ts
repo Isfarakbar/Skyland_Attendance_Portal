@@ -51,12 +51,15 @@ export interface IUser extends Document {
   weeklyHalfDays?: number[];
   sortOrder?: number;
   joinDate: Date;
+  /** Last working day; set when the employee is deactivated so payroll can pro-rate their final month. */
+  exitDate?: Date | null;
   isActive: boolean;
   isEmailVerified: boolean;
   verificationCode?: string;
   verificationCodeExpires?: Date;
   resetPasswordCode?: string;
   resetPasswordExpires?: Date;
+  codeAttempts?: number;
   leaveBalance: {
     sick: number;
     casual: number;
@@ -146,12 +149,14 @@ const UserSchema = new Schema<IUser>(
       default: 0,
     },
     joinDate: { type: Date, default: () => new Date() },
+    exitDate: { type: Date, default: null },
     isActive: { type: Boolean, default: true },
     isEmailVerified: { type: Boolean, default: false },
     verificationCode: { type: String, default: null },
     verificationCodeExpires: { type: Date, default: null },
     resetPasswordCode: { type: String, default: null },
     resetPasswordExpires: { type: Date, default: null },
+    codeAttempts: { type: Number, default: 0 },
     baseSalary: { type: Number, default: 30000 },
     leaveBalance: {
       sick: { type: Number, default: 8 },

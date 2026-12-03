@@ -16,6 +16,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'User ID and date are required' }, { status: 400 });
     }
 
+    // Managers/admins must not regularize or waive their own attendance (they are on payroll)
+    if (String(userId) === session.userId && ['manager', 'admin'].includes(session.role)) {
+      return NextResponse.json({ success: false, error: 'You cannot adjust your own attendance. Please ask the CEO.' }, { status: 403 });
+    }
+
     await connectToDatabase();
 
     const isGranted = Boolean(hasConcession);
@@ -24,6 +29,7 @@ export async function POST(req: NextRequest) {
       concessionReason: isGranted ? (reason ? String(reason).trim() : 'Approved by Executive Management') : '',
       concessionGrantedBy: isGranted ? session.userId : null,
       concessionGrantedAt: isGranted ? new Date() : null,
+      ...(isGranted ? { isNoteOnly: false } : {}),
     };
 
     const attendance = await Attendance.findOneAndUpdate(

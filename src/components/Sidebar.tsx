@@ -16,7 +16,6 @@ import {
   Menu,
   X,
   Bell,
-  Fingerprint,
   Smartphone,
   Download,
 } from 'lucide-react';

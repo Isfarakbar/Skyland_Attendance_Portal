@@ -4,7 +4,10 @@ import { connectToDatabase } from '@/lib/mongodb';
 import User from '@/models/User';
 import Attendance, { AttendanceStatus } from '@/models/Attendance';
 import CompanySettings from '@/models/CompanySettings';
-import { getTodayDateString, DEFAULT_TIMEZONE, parseTimeToDate } from '@/lib/attendanceUtils';
+import mongoose from 'mongoose';
+import { getTodayDateString, DEFAULT_TIMEZONE, parseTimeToDate, isValidDateParam, calculateBreakMinutes, calculateWorkMinutes } from '@/lib/attendanceUtils';
+
+const VALID_STATUSES: AttendanceStatus[] = ['PRESENT', 'LATE', 'HALF_DAY', 'HALF_LEAVE', 'ABSENT', 'OFF', 'ON_LEAVE', 'WFH'];
 
 export async function GET(req: NextRequest) {
   try {
@@ -150,32 +153,89 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Invalid date or entries' }, { status: 400 });
     }
 
+    if (!isValidDateParam(date)) {
+      return NextResponse.json({ success: false, error: 'Invalid date (expected YYYY-MM-DD)' }, { status: 400 });
+    }
+
     await connectToDatabase();
 
-    const validEntries = entries.filter((entry) => !!entry.status);
+    const settings = await CompanySettings.findOne().lean();
+    const timezone = settings?.timezone || DEFAULT_TIMEZONE;
+    const toHHmm = (d: Date | null | undefined) => {
+      if (!d) return '';
+      try {
+        return new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(d));
+      } catch {
+        return '';
+      }
+    };
 
-    const bulkOps = validEntries.map((entry) => {
+    const isSelfRestricted = ['manager', 'admin'].includes(session.role);
+    const validEntries = entries.filter(
+      (entry) =>
+        !!entry.status &&
+        VALID_STATUSES.includes(entry.status) &&
+        mongoose.isValidObjectId(entry.userId) &&
+        // Managers/admins cannot mark their own attendance through the register
+        !(isSelfRestricted && String(entry.userId) === session.userId)
+    );
+
+    const existingRecords = await Attendance.find({ date, user: { $in: validEntries.map((e) => e.userId) } });
+    const existingMap = new Map(existingRecords.map((r) => [String(r.user), r]));
+
+    const bulkOps = [];
+    for (const entry of validEntries) {
+      const existing = existingMap.get(String(entry.userId));
       const isOff = entry.status === 'OFF' || entry.status === 'ABSENT';
       const isWfh = entry.status === 'WFH';
-      const clockInDate = isOff ? null : parseTimeToDate(date, entry.clockInTime);
-      const clockOutDate = isOff ? null : parseTimeToDate(date, entry.clockOutTime);
-      let totalWorkMinutes = 0;
+      const notes = entry.notes?.trim() || '';
 
-      if (clockInDate && clockOutDate && clockOutDate > clockInDate) {
-        totalWorkMinutes = Math.round((clockOutDate.getTime() - clockInDate.getTime()) / (1000 * 60));
+      // Keep the original punch timestamps (with seconds and GPS context) unless the
+      // manager actually changed the time shown in the register.
+      const existingIn = toHHmm(existing?.clockIn);
+      const existingOut = toHHmm(existing?.clockOut);
+      const clockInDate = isOff
+        ? null
+        : (existing?.clockIn && (entry.clockInTime || '') === existingIn ? existing.clockIn : parseTimeToDate(date, entry.clockInTime));
+      const clockOutDate = isOff
+        ? null
+        : (existing?.clockOut && (entry.clockOutTime || '') === existingOut ? existing.clockOut : parseTimeToDate(date, entry.clockOutTime));
+
+      // Skip rows that were not changed, so untouched GPS punches are not flagged as regularized
+      if (
+        existing &&
+        !existing.isNoteOnly &&
+        (existing.status === entry.status ||
+          (entry.status === 'WFH' && existing.status === 'PRESENT' && (existing.workMode === 'WFH' || existing.isWorkFromHome))) &&
+        (existing.notes || '') === notes &&
+        String(existing.clockIn ?? '') === String(clockInDate ?? '') &&
+        String(existing.clockOut ?? '') === String(clockOutDate ?? '')
+      ) {
+        continue;
       }
 
-      return {
+      const totalBreakMinutes = isOff ? 0 : calculateBreakMinutes(existing?.breaks || []);
+      const totalWorkMinutes = clockInDate && clockOutDate && clockOutDate > clockInDate
+        ? calculateWorkMinutes(clockInDate, clockOutDate, totalBreakMinutes)
+        : 0;
+
+      const workModeFields = isWfh
+        ? { workMode: 'WFH', isWorkFromHome: true }
+        : { isWorkFromHome: false, ...(existing?.workMode === 'WFH' ? { workMode: 'OFFICE' } : {}) };
+
+      bulkOps.push({
         updateOne: {
           filter: { user: entry.userId, date },
           update: {
             $set: {
               status: entry.status,
-              ...(isWfh ? { workMode: 'WFH', isWorkFromHome: true } : { isWorkFromHome: false }),
+              ...workModeFields,
               clockIn: clockInDate,
               clockOut: clockOutDate,
               totalWorkMinutes,
-              notes: entry.notes?.trim() || '',
+              totalBreakMinutes,
+              notes,
+              isNoteOnly: false,
               isRegularized: true,
               regularizedReason: `Desk register entry for ${date} by Management`,
               regularizedBy: session.userId,
@@ -183,8 +243,8 @@ export async function POST(req: NextRequest) {
           },
           upsert: true,
         },
-      };
-    });
+      });
+    }
 
     if (bulkOps.length > 0) {
       await Attendance.bulkWrite(bulkOps);
@@ -192,7 +252,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: `Successfully saved ${bulkOps.length} desk register records for ${date}`,
+      message: bulkOps.length > 0
+        ? `Successfully saved ${bulkOps.length} changed desk register record${bulkOps.length === 1 ? '' : 's'} for ${date}`
+        : `No changes to save for ${date}`,
     });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Error updating desk register';

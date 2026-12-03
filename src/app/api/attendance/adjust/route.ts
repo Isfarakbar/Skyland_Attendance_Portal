@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
 import Attendance from '@/models/Attendance';
-import { calculateWorkMinutes, calculateBreakMinutes, parseTimeToDate, DEFAULT_TIMEZONE } from '@/lib/attendanceUtils';
+import { calculateWorkMinutes, calculateBreakMinutes, parseTimeToDate } from '@/lib/attendanceUtils';
 
 export async function POST(req: NextRequest) {
   try {
@@ -15,6 +15,11 @@ export async function POST(req: NextRequest) {
 
     if (!userId || !date) {
       return NextResponse.json({ success: false, error: 'User ID and date are required' }, { status: 400 });
+    }
+
+    // Managers/admins must not regularize or waive their own attendance (they are on payroll)
+    if (String(userId) === session.userId && ['manager', 'admin'].includes(session.role)) {
+      return NextResponse.json({ success: false, error: 'You cannot adjust your own attendance. Please ask the CEO.' }, { status: 403 });
     }
 
     await connectToDatabase();
@@ -45,6 +50,7 @@ export async function POST(req: NextRequest) {
         concessionGrantedBy: Boolean(hasConcession) ? (session.userId as any) : undefined,
         concessionGrantedAt: Boolean(hasConcession) ? new Date() : undefined,
         isRegularized: true,
+        isNoteOnly: false,
         regularizedReason: regularizedReason || 'Manual adjustment by Management',
         regularizedBy: session.userId as any,
       });
@@ -76,6 +82,7 @@ export async function POST(req: NextRequest) {
         }
       }
       attendance.isRegularized = true;
+      attendance.isNoteOnly = false;
       attendance.regularizedReason = regularizedReason || 'Manual adjustment by Management';
       attendance.regularizedBy = session.userId as unknown as import('mongoose').Types.ObjectId;
 
@@ -107,6 +114,10 @@ export async function DELETE(req: NextRequest) {
     const userId = searchParams.get('userId');
     const date = searchParams.get('date');
 
+    if (userId && userId === session.userId && ['manager', 'admin'].includes(session.role)) {
+      return NextResponse.json({ success: false, error: 'You cannot delete your own attendance records.' }, { status: 403 });
+    }
+
     if (!attendanceId && (!userId || !date)) {
       return NextResponse.json(
         { success: false, error: 'Either attendance ID or both userId and date are required' },
@@ -115,6 +126,13 @@ export async function DELETE(req: NextRequest) {
     }
 
     await connectToDatabase();
+
+    if (attendanceId && ['manager', 'admin'].includes(session.role)) {
+      const target = await Attendance.findById(attendanceId).select('user').lean();
+      if (target && String(target.user) === session.userId) {
+        return NextResponse.json({ success: false, error: 'You cannot delete your own attendance records.' }, { status: 403 });
+      }
+    }
 
     let deleted = null;
     if (attendanceId) {

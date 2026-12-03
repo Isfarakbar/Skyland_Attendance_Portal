@@ -3,7 +3,7 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Building2, ShieldCheck, Mail, ArrowRight, RotateCw, CheckCircle2 } from 'lucide-react';
+import { Mail, ArrowRight, RotateCw, CheckCircle2 } from 'lucide-react';
 
 function VerifyEmailContent() {
   const router = useRouter();
@@ -44,7 +44,10 @@ function VerifyEmailContent() {
       });
 
       const data = await res.json();
-      if (!res.ok) {
+      if (!res.ok && data.alreadyVerified) {
+        setSuccessMsg('Your email is already verified. Redirecting to login...');
+        setTimeout(() => router.push('/login'), 1200);
+      } else if (!res.ok) {
         setError(data.error || 'Verification failed');
       } else {
         setSuccessMsg('Email verified successfully! Redirecting to portal...');
