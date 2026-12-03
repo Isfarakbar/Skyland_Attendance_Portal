@@ -41,7 +41,6 @@ interface Employee {
   weeklyOffDays?: number[];
   weeklyHalfDays?: number[];
   joinDate?: string | Date;
-  biometricUserId?: string;
   isActive: boolean;
   leaveBalance?: { sick: number; casual: number; annual: number };
   bankName?: string;

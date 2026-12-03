@@ -1,8 +1,0 @@
-{
-  "crons": [
-    {
-      "path": "/api/attendance/device-sync",
-      "schedule": "0 4 * * *"
-    }
-  ]
-}

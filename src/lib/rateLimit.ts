@@ -3,9 +3,13 @@ import { connectToDatabase } from '@/lib/mongodb';
 import RateLimit from '@/models/RateLimit';
 
 export function getClientIp(req: NextRequest): string {
+  // Vercel sets x-real-ip to the connecting client; prefer it over the client-supplied
+  // x-forwarded-for chain, which is easier to spoof on other hosts.
+  const realIp = req.headers.get('x-real-ip');
+  if (realIp) return realIp.trim();
   const forwarded = req.headers.get('x-forwarded-for');
   if (forwarded) return forwarded.split(',')[0].trim();
-  return req.headers.get('x-real-ip') || 'unknown';
+  return 'unknown';
 }
 
 /**
