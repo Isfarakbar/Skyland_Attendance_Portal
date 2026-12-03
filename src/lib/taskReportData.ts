@@ -12,7 +12,7 @@ export const REPORT_COLUMNS = [
   { header: 'Day', width: 90 },
   { header: 'Check-In', width: 85 },
   { header: 'Check-Out', width: 85 },
-  { header: 'Hours Worked', width: 95 },
+  { header: 'Hours Worked', width: 110 },
   { header: 'Work Mode', width: 95 },
   { header: 'Tasks Completed', width: 460 },
   { header: 'Submitted At', width: 150 },
