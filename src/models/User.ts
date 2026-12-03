@@ -60,6 +60,7 @@ export interface IUser extends Document {
   resetPasswordCode?: string;
   resetPasswordExpires?: Date;
   codeAttempts?: number;
+  taskSheetTabId?: number | null;
   leaveBalance: {
     sick: number;
     casual: number;
@@ -157,6 +158,8 @@ const UserSchema = new Schema<IUser>(
     resetPasswordCode: { type: String, default: null },
     resetPasswordExpires: { type: Date, default: null },
     codeAttempts: { type: Number, default: 0 },
+    // Google Sheets tab (sheetId) holding this employee's daily work reports
+    taskSheetTabId: { type: Number, default: null },
     baseSalary: { type: Number, default: 30000 },
     leaveBalance: {
       sick: { type: Number, default: 8 },

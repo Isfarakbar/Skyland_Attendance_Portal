@@ -18,6 +18,7 @@ import LeaveSection from '@/components/LeaveSection';
 import CompanySettingsTab from '@/components/CompanySettingsTab';
 import DeveloperConsole from '@/components/DeveloperConsole';
 import DailyTaskSection from '@/components/DailyTaskSection';
+import TaskSheetPanel from '@/components/TaskSheetPanel';
 
 const VALID_TABS = [
   'dashboard',
@@ -95,7 +96,6 @@ export default function DashboardPage() {
 
   // Employee Punch & Today data
   const [todayData, setTodayData] = useState<any>(null);
-  const [employeeStats, setEmployeeStats] = useState<any>(null);
 
   // Executive & Admin stats + arrays
   const [dashboardStats, setDashboardStats] = useState<any>(null);
@@ -182,8 +182,6 @@ export default function DashboardPage() {
 
       if (['developer', 'admin', 'ceo', 'manager'].includes(data.user.role)) {
         fetchDashboardStats();
-      } else {
-        fetchEmployeeHistory(data.user);
       }
     } catch (err) {
       console.error(err);
@@ -203,82 +201,6 @@ export default function DashboardPage() {
       if (data.success) {
         setTodayData(data);
       }
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const fetchEmployeeHistory = async (currentUser: any) => {
-    try {
-      // Management accounts (admin, developer, ceo) do not have personal payroll or attendance stats
-      if (['developer', 'admin', 'ceo'].includes(currentUser?.role)) {
-        return;
-      }
-
-      const today = new Date();
-      const monthStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
-
-      const [historyRes, payrollRes] = await Promise.all([
-        fetch(`/api/attendance/history?month=${monthStr}`),
-        fetch(`/api/payroll?month=${monthStr}`),
-      ]);
-
-      const historyData = await historyRes.json();
-      const payrollData = await payrollRes.json();
-
-      let presentCount = 0;
-      let lateCount = 0;
-      let totalOffs = 0;
-      let totalHalfLeaves = 0;
-
-      if (historyData.success && historyData.records) {
-        for (const r of historyData.records) {
-          if (r.status === 'PRESENT' || r.status === 'WFH') {
-            presentCount++;
-          } else if (r.status === 'LATE') {
-            lateCount++;
-            presentCount++;
-          } else if (r.status === 'HALF_LEAVE' || r.status === 'HALF_DAY') {
-            totalHalfLeaves++;
-          } else if (r.status === 'OFF' || r.status === 'ABSENT' || r.status === 'ON_LEAVE') {
-            totalOffs++;
-          }
-        }
-      }
-
-      let baseSalary = typeof currentUser?.baseSalary === 'number' ? currentUser.baseSalary : 0;
-      let netSalary = baseSalary;
-      let remainingLeaveBalance = 1.5;
-      let cumulativeAccruedLeaves = 1.5;
-      let yearlyQuota = 18;
-
-      if (payrollData.success && Array.isArray(payrollData.payroll) && payrollData.payroll.length > 0) {
-        const p = payrollData.payroll.find((rec: any) => rec.userId === (currentUser?.id || currentUser?._id)) || payrollData.payroll[0];
-        if (p) {
-          baseSalary = p.baseSalary;
-          netSalary = p.netSalary;
-          presentCount = p.presentDays;
-          lateCount = p.lateDays;
-          totalOffs = p.totalOffs;
-          totalHalfLeaves = p.totalHalfLeaves;
-          remainingLeaveBalance = p.remainingLeaveBalance ?? 1.5;
-          cumulativeAccruedLeaves = p.cumulativeAccruedLeaves ?? 1.5;
-          yearlyQuota = p.yearlyQuota ?? 18;
-        }
-      }
-
-      setEmployeeStats({
-        presentDays: presentCount,
-        lateDays: lateCount,
-        totalOffs,
-        totalHalfLeaves,
-        baseSalary,
-        netSalary,
-        remainingLeaveBalance,
-        cumulativeAccruedLeaves,
-        yearlyQuota,
-        leaveBalance: currentUser?.leaveBalance || { sick: 8, casual: 10, annual: 14 },
-      });
     } catch (err) {
       console.error(err);
     }
@@ -306,7 +228,6 @@ export default function DashboardPage() {
       fetchDashboardStats();
     }
     fetchTodayState();
-    if (user) fetchEmployeeHistory(user);
   };
 
   if (loading) {
@@ -385,9 +306,6 @@ export default function DashboardPage() {
                 <EmployeeDashboardView
                   user={user}
                   todayData={todayData}
-                  employeeStats={employeeStats}
-                  onOpenCompleteProfile={() => setIsCompleteProfileOpen(true)}
-                  onOpenTab={(tab) => setActiveTab(tab)}
                   onRefresh={handleRefreshAll}
                 />
               )}
@@ -470,7 +388,7 @@ export default function DashboardPage() {
                   <p className="text-xs text-slate-400 mt-1">
                     {isElevatedUser
                       ? 'Review all submitted daily tasks, achievements, and blockers from workforce'
-                      : 'Submit your daily achievements, report blockers, and log project work'}
+                      : 'The short reports you submit when checking out'}
                   </p>
                 </div>
                 <button
@@ -480,6 +398,7 @@ export default function DashboardPage() {
                   ← Back to Dashboard
                 </button>
               </div>
+              {isElevatedUser && <TaskSheetPanel />}
               <DailyTaskSection userId={!isElevatedUser ? (user?._id || user?.id) : undefined} />
             </div>
           )}
