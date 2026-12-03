@@ -120,6 +120,10 @@ export async function DELETE(req: NextRequest) {
     if (!isOwner && !isManagement) {
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
+    // The check-out report is a record of the day; only management may remove it
+    if (task.isDayReport && !isManagement) {
+      return NextResponse.json({ success: false, error: 'Submitted check-out reports cannot be deleted' }, { status: 403 });
+    }
 
     await DailyTask.findByIdAndDelete(id);
 
@@ -159,6 +163,9 @@ export async function PATCH(req: NextRequest) {
 
     if (!isOwner && !isManagement) {
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
+    if (task.isDayReport) {
+      return NextResponse.json({ success: false, error: 'Check-out reports cannot be edited' }, { status: 403 });
     }
 
     if (status !== undefined) task.status = status;

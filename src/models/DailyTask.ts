@@ -10,6 +10,10 @@ export interface IDailyTask extends Document {
   status: TaskStatus;
   hoursSpent?: number;
   blockers?: string;
+  /** One end-of-day report per user per date, submitted at check-out */
+  isDayReport: boolean;
+  sheetSyncedAt?: Date | null;
+  sheetSyncError?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -28,6 +32,9 @@ const DailyTaskSchema = new Schema<IDailyTask>(
     },
     hoursSpent: { type: Number, default: 0 },
     blockers: { type: String, default: '', trim: true },
+    isDayReport: { type: Boolean, default: false },
+    sheetSyncedAt: { type: Date, default: null },
+    sheetSyncError: { type: String, default: null },
   },
   {
     timestamps: true,
@@ -36,6 +43,8 @@ const DailyTaskSchema = new Schema<IDailyTask>(
 
 // Compound index for querying a user's tasks by date
 DailyTaskSchema.index({ user: 1, date: -1 });
+// Only one day report per employee per date
+DailyTaskSchema.index({ user: 1, date: 1 }, { unique: true, partialFilterExpression: { isDayReport: true } });
 
 export const DailyTask: Model<IDailyTask> =
   mongoose.models.DailyTask || mongoose.model<IDailyTask>('DailyTask', DailyTaskSchema);

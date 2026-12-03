@@ -1,53 +1,54 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { MapPin, Navigation, CheckCircle2, AlertCircle, ExternalLink, LogOut, Building, Home, Clock } from 'lucide-react';
+import { CheckCircle2, AlertCircle, LogIn, LogOut, Building, Home, Clock, ClipboardList, X, Navigation } from 'lucide-react';
 import { format } from 'date-fns';
+import { countWords, validateReport, REPORT_MAX_WORDS, REPORT_MIN_WORDS } from '@/lib/taskReportRules';
 
 interface FieldCheckInWidgetProps {
   todayData: {
     state: string;
     attendance: any;
+    dayReport?: { description: string; updatedAt?: string } | null;
     todayDate: string;
   } | null;
   onRefresh: () => void;
 }
 
+const draftKey = (date?: string) => `skyland_checkout_report_${date || 'today'}`;
+
 export default function FieldCheckInWidget({ todayData, onRefresh }: FieldCheckInWidgetProps) {
   const attendance = todayData?.attendance;
+  const dayReport = todayData?.dayReport;
   const isCheckedIn = !!attendance?.clockIn;
   const isCheckedOut = !!attendance?.clockOut;
 
   const [workLocationType, setWorkLocationType] = useState<'OFFICE' | 'WFH'>('OFFICE');
-  const [loading, setLoading] = useState(false);
-  const [gpsLoading, setGpsLoading] = useState(false);
-  const [activeAction, setActiveAction] = useState<'check-in' | 'check-out' | null>(null);
-  const [gpsError, setGpsError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'check-in' | 'check-out' | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Auto-refresh when tab/app regains focus or when date changes (daily reset)
+  // Check-out report form
+  const [showReport, setShowReport] = useState(false);
+  const [report, setReport] = useState('');
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [pasteBlocked, setPasteBlocked] = useState(false);
+
+  // Refresh when the app comes back to the foreground, and at midnight (Pakistan time)
   useEffect(() => {
     const handleResume = () => {
-      if (document.visibilityState === 'visible') {
-        onRefresh();
-      }
+      if (document.visibilityState === 'visible') onRefresh();
     };
-
     document.addEventListener('visibilitychange', handleResume);
     window.addEventListener('focus', handleResume);
-
-    // Check every minute if midnight crossed in Pakistan timezone to auto-reset
     const interval = setInterval(() => {
       try {
         const nowStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
-        if (todayData?.todayDate && todayData.todayDate !== nowStr) {
-          onRefresh();
-        }
+        if (todayData?.todayDate && todayData.todayDate !== nowStr) onRefresh();
       } catch {
         // ignore
       }
     }, 60000);
-
     return () => {
       document.removeEventListener('visibilitychange', handleResume);
       window.removeEventListener('focus', handleResume);
@@ -55,395 +56,291 @@ export default function FieldCheckInWidget({ todayData, onRefresh }: FieldCheckI
     };
   }, [onRefresh, todayData?.todayDate]);
 
-  // Two-stage fast GPS acquisition:
-  // 1. Attempts high-accuracy satellite GPS lock
-  // 2. Falls back smoothly if indoor roof blocks satellites
-  const acquireLiveGps = (
-    onSuccess: (coords: GeolocationCoordinates) => void,
-    onError: (msg: string) => void
-  ) => {
+  // GPS: try a precise fix first, then fall back to a coarse one (indoors)
+  const acquireLiveGps = (onSuccess: (coords: GeolocationCoordinates) => void, onError: (msg: string) => void) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      onError('Geolocation is not supported by your browser or device. Please enable device GPS location.');
+      onError('Location is not available on this device. Please turn on GPS / Location.');
       return;
     }
-
     navigator.geolocation.getCurrentPosition(
       (pos) => onSuccess(pos.coords),
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
-          onError('Location permission denied! Please turn ON your device Location and allow browser GPS permission.');
+          onError('Location permission denied. Turn on Location and allow it for this site, then try again.');
           return;
         }
-        // Fallback for indoor environments
         navigator.geolocation.getCurrentPosition(
           (fallbackPos) => onSuccess(fallbackPos.coords),
           (fallbackErr) => {
-            switch (fallbackErr.code) {
-              case fallbackErr.PERMISSION_DENIED:
-                onError('Location permission denied! Please turn ON device GPS and allow location permission.');
-                break;
-              case fallbackErr.POSITION_UNAVAILABLE:
-                onError('GPS location unavailable. Please verify Location services are turned ON.');
-                break;
-              case fallbackErr.TIMEOUT:
-                onError('GPS request timed out. Please ensure Location is ON and tap again.');
-                break;
-              default:
-                onError('Unable to retrieve GPS coordinates. Location must be ON to mark attendance.');
-                break;
-            }
+            if (fallbackErr.code === fallbackErr.PERMISSION_DENIED) onError('Location permission denied. Turn on Location and allow it for this site.');
+            else if (fallbackErr.code === fallbackErr.TIMEOUT) onError('Location took too long. Make sure Location is ON and tap again.');
+            else onError('Could not get your location. Location must be ON to mark attendance.');
           },
-          {
-            enableHighAccuracy: false,
-            timeout: 8000,
-            maximumAge: 60000,
-          }
+          { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
         );
       },
-      {
-        enableHighAccuracy: true,
-        timeout: 7000,
-        maximumAge: 30000,
+      { enableHighAccuracy: true, timeout: 7000, maximumAge: 30000 }
+    );
+  };
+
+  const send = (action: 'check-in' | 'check-out', extra: Record<string, unknown>, onDone: (ok: boolean, data: any) => void) => {
+    setError(null);
+    setSuccessMsg(null);
+    setBusy(action);
+    acquireLiveGps(
+      async ({ latitude, longitude, accuracy }) => {
+        try {
+          const res = await fetch('/api/attendance/field-checkin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ latitude, longitude, accuracy, action, ...extra }),
+          });
+          const data = await res.json();
+          onDone(!!data.success, data);
+        } catch {
+          onDone(false, { error: 'Network problem. Please check your internet and try again.' });
+        } finally {
+          setBusy(null);
+        }
+      },
+      (msg) => {
+        setBusy(null);
+        onDone(false, { error: msg });
       }
     );
   };
 
   const handleCheckIn = () => {
-    if (isCheckedIn) return;
-    setGpsError(null);
-    setSuccessMsg(null);
-    setActiveAction('check-in');
-    setGpsLoading(true);
-
-    acquireLiveGps(
-      async (coords) => {
-        const { latitude, longitude, accuracy } = coords;
-        setGpsLoading(false);
-        setLoading(true);
-
-        try {
-          const res = await fetch('/api/attendance/field-checkin', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              latitude,
-              longitude,
-              accuracy,
-              siteName: workLocationType === 'WFH' ? 'Work From Home (Remote GPS)' : 'Office GPS Attendance',
-              workMode: workLocationType,
-              action: 'check-in',
-            }),
-          });
-
-          const data = await res.json();
-          if (data.success) {
-            setSuccessMsg('Attendance marked! You are now checked in.');
-            onRefresh();
-          } else {
-            setGpsError(data.error || 'Failed to mark attendance');
-          }
-        } catch {
-          setGpsError('Network error while marking attendance. Please try again.');
-        } finally {
-          setLoading(false);
-          setActiveAction(null);
-        }
-      },
-      (errMsg) => {
-        setGpsLoading(false);
-        setActiveAction(null);
-        setGpsError(errMsg);
+    if (isCheckedIn || busy) return;
+    send('check-in', {
+      siteName: workLocationType === 'WFH' ? 'Work From Home (Remote GPS)' : 'Office GPS Attendance',
+      workMode: workLocationType,
+    }, (ok, data) => {
+      if (ok) {
+        setSuccessMsg('You are checked in. Have a good day!');
+        onRefresh();
+      } else {
+        setError(data.error || 'Could not check in');
       }
-    );
+    });
   };
 
-  const handleCheckOut = () => {
-    if (!isCheckedIn || isCheckedOut) return;
-    if (!confirm('Are you sure you want to check out and complete your shift for today?')) return;
-    
-    setGpsError(null);
-    setSuccessMsg(null);
-    setActiveAction('check-out');
-    setGpsLoading(true);
-
-    acquireLiveGps(
-      async (coords) => {
-        const { latitude, longitude, accuracy } = coords;
-        setGpsLoading(false);
-        setLoading(true);
-
-        try {
-          const res = await fetch('/api/attendance/field-checkin', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              latitude,
-              longitude,
-              accuracy,
-              siteName: attendance?.location?.siteName || 'Office GPS Check-Out',
-              action: 'check-out',
-            }),
-          });
-
-          const data = await res.json();
-          if (data.success) {
-            setSuccessMsg('Shift complete! You have checked out successfully.');
-            onRefresh();
-          } else {
-            setGpsError(data.error || 'Failed to check out');
-          }
-        } catch {
-          setGpsError('Network error checking out. Please try again.');
-        } finally {
-          setLoading(false);
-          setActiveAction(null);
-        }
-      },
-      (errMsg) => {
-        setGpsLoading(false);
-        setActiveAction(null);
-        setGpsError(errMsg);
-      }
-    );
+  const openReport = () => {
+    if (!isCheckedIn || isCheckedOut || busy) return;
+    setReport(localStorage.getItem(draftKey(todayData?.todayDate)) || '');
+    setReportError(null);
+    setPasteBlocked(false);
+    setShowReport(true);
   };
 
-  const formatTime = (dateStr: string | null) => {
-    if (!dateStr) return null;
-    try {
-      return format(new Date(dateStr), 'hh:mm a');
-    } catch {
-      return null;
+  const updateReport = (value: string) => {
+    setReport(value);
+    setReportError(null);
+    try { localStorage.setItem(draftKey(todayData?.todayDate), value); } catch { /* storage full or blocked */ }
+  };
+
+  const submitReportAndCheckOut = () => {
+    const problem = validateReport(report);
+    if (problem) {
+      setReportError(problem);
+      return;
     }
+    send('check-out', {
+      siteName: attendance?.location?.siteName || 'Office GPS Check-Out',
+      taskReport: report,
+    }, (ok, data) => {
+      if (ok) {
+        try { localStorage.removeItem(draftKey(todayData?.todayDate)); } catch { /* ignore */ }
+        setShowReport(false);
+        setSuccessMsg('Report submitted and checked out. See you tomorrow!');
+        onRefresh();
+      } else {
+        setReportError(data.error || 'Could not check out');
+      }
+    });
   };
 
-  const clockInFormatted = formatTime(attendance?.clockIn);
-  const clockOutFormatted = formatTime(attendance?.clockOut);
-  const location = attendance?.location;
-  const checkOutLocation = attendance?.checkOutLocation;
-  const mapsUrl = location?.latitude && location?.longitude
-    ? `https://www.google.com/maps?q=${location.latitude},${location.longitude}`
-    : null;
-  const checkOutMapsUrl = checkOutLocation?.latitude && checkOutLocation?.longitude
-    ? `https://www.google.com/maps?q=${checkOutLocation.latitude},${checkOutLocation.longitude}`
-    : null;
+  const fmt = (d?: string | null) => {
+    if (!d) return null;
+    try { return format(new Date(d), 'hh:mm a'); } catch { return null; }
+  };
+  const clockIn = fmt(attendance?.clockIn);
+  const clockOut = fmt(attendance?.clockOut);
+  const workedMins = attendance?.totalWorkMinutes || 0;
+  const words = countWords(report);
+  const overLimit = words > REPORT_MAX_WORDS;
+
+  const statusLabel = isCheckedOut ? 'Day complete' : isCheckedIn ? (attendance?.status === 'LATE' ? 'Checked in (late)' : 'Checked in') : 'Not checked in';
+  const statusClass = isCheckedOut
+    ? 'bg-blue-950/80 text-blue-300 border-blue-800'
+    : isCheckedIn
+    ? attendance?.status === 'LATE' ? 'bg-amber-950/80 text-amber-300 border-amber-800' : 'bg-emerald-950/80 text-emerald-300 border-emerald-800'
+    : 'bg-slate-900 text-slate-400 border-slate-700';
 
   return (
-    <div className="bg-[#131E36] border border-slate-800 rounded-3xl p-5 sm:p-7 shadow-xs">
-      {/* Header with Title & Date */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-800">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-950/80 text-emerald-300 border border-emerald-800">
-              <MapPin className="w-3 h-3 text-emerald-400" />
-              Live GPS Attendance
-            </span>
-            <span className="text-xs text-slate-400 font-mono">
-              {todayData?.todayDate || 'Today'}
-            </span>
-          </div>
-          <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">
-            {isCheckedOut
-              ? 'Shift Completed Today'
-              : isCheckedIn
-              ? 'Currently On Duty'
-              : 'Daily Attendance'}
-          </h2>
-        </div>
-
-        {/* Status Pill */}
-        <div className="self-start sm:self-auto">
-          <span
-            className={`px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider border ${
-              isCheckedOut
-                ? 'bg-blue-950/80 text-blue-300 border-blue-800'
-                : isCheckedIn
-                ? attendance?.status === 'LATE'
-                  ? 'bg-amber-950/80 text-amber-300 border-amber-800'
-                  : 'bg-emerald-950/80 text-emerald-300 border-emerald-800'
-                : 'bg-slate-900 text-slate-400 border-slate-800'
-            }`}
-          >
-            {isCheckedOut
-              ? '✓ Shift Complete'
-              : isCheckedIn
-              ? attendance?.status === 'LATE'
-                ? 'Late Arrival'
-                : 'Checked In'
-              : 'Pending Check-In'}
-          </span>
-        </div>
+    <div className="bg-[#131E36] border border-slate-800 rounded-3xl p-5 sm:p-7 shadow-xs space-y-5">
+      <div className="flex items-center justify-between gap-3">
+        <span className={`px-3 py-1 rounded-full text-xs font-bold border ${statusClass}`}>{statusLabel}</span>
+        <span className="text-xs text-slate-400 font-mono">{todayData?.todayDate || ''}</span>
       </div>
 
-      <div className="pt-4 space-y-4">
-        {/* Work Mode Toggle (Office vs WFH) - Only visible when not checked in yet */}
-        {!isCheckedIn ? (
-          <div>
-            <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-              Work Mode For Today
-            </label>
-            <div className="grid grid-cols-2 gap-2 p-1 bg-slate-900 border border-slate-800 rounded-2xl">
-              <button
-                type="button"
-                onClick={() => setWorkLocationType('OFFICE')}
-                className={`py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                  workLocationType === 'OFFICE'
-                    ? 'bg-gradient-to-r from-[#FF6B00] to-amber-600 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Building className="w-3.5 h-3.5" />
-                <span>🏢 Office / On-Site</span>
+      {/* Work mode, chosen before checking in */}
+      {!isCheckedIn ? (
+        <div className="grid grid-cols-2 gap-2 p-1 bg-slate-900 border border-slate-800 rounded-2xl">
+          {([['OFFICE', 'Office / Site', Building], ['WFH', 'Work From Home', Home]] as const).map(([mode, label, Icon]) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => setWorkLocationType(mode)}
+              className={`py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                workLocationType === mode ? 'bg-slate-700 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="text-xs text-slate-400">
+          Working from: <span className="font-bold text-slate-200">{attendance?.workMode === 'WFH' || attendance?.isWorkFromHome ? 'Home' : 'Office / Site'}</span>
+        </p>
+      )}
+
+      {/* The two main buttons */}
+      <div className="grid grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={handleCheckIn}
+          disabled={isCheckedIn || !!busy}
+          className={`h-28 sm:h-32 rounded-3xl font-black text-base sm:text-lg flex flex-col items-center justify-center gap-2 transition-all select-none ${
+            isCheckedIn
+              ? 'bg-emerald-950/30 border border-emerald-800/40 text-emerald-400/80 cursor-not-allowed'
+              : 'bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white shadow-lg shadow-emerald-950/40 cursor-pointer'
+          }`}
+        >
+          {busy === 'check-in' ? (
+            <div className="w-7 h-7 border-[3px] border-white/30 border-t-white rounded-full animate-spin" />
+          ) : isCheckedIn ? (
+            <CheckCircle2 className="w-7 h-7" />
+          ) : (
+            <LogIn className="w-7 h-7" />
+          )}
+          <span>{busy === 'check-in' ? 'Checking in…' : isCheckedIn ? `In · ${clockIn || ''}` : 'Check In'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={openReport}
+          disabled={!isCheckedIn || isCheckedOut || !!busy}
+          className={`h-28 sm:h-32 rounded-3xl font-black text-base sm:text-lg flex flex-col items-center justify-center gap-2 transition-all select-none ${
+            !isCheckedIn
+              ? 'bg-slate-900/60 border border-slate-800 text-slate-600 cursor-not-allowed'
+              : isCheckedOut
+              ? 'bg-slate-900/80 border border-slate-800 text-slate-400 cursor-not-allowed'
+              : 'bg-rose-600 hover:bg-rose-500 active:scale-[0.98] text-white shadow-lg shadow-rose-950/40 cursor-pointer'
+          }`}
+        >
+          {isCheckedOut ? <CheckCircle2 className="w-7 h-7" /> : <LogOut className="w-7 h-7" />}
+          <span>{isCheckedOut ? `Out · ${clockOut || ''}` : 'Check Out'}</span>
+        </button>
+      </div>
+
+      {isCheckedIn && !isCheckedOut && (
+        <p className="text-[11px] text-slate-500 text-center">You will be asked for a short report of today&apos;s work before checking out.</p>
+      )}
+
+      {isCheckedOut && (
+        <div className="flex items-center justify-center gap-2 text-xs text-slate-300">
+          <Clock className="w-4 h-4 text-slate-400" />
+          Worked <strong className="text-white">{Math.floor(workedMins / 60)}h {workedMins % 60}m</strong> today
+        </div>
+      )}
+
+      {dayReport?.description && (
+        <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
+            <ClipboardList className="w-3.5 h-3.5" /> Today&apos;s report
+          </p>
+          <ul className="text-sm text-slate-200 space-y-1">
+            {dayReport.description.split('\n').map((line, i) => (
+              <li key={i} className="flex gap-2"><span className="text-orange-400">•</span><span>{line.replace(/^[-•*–]\s*/, '')}</span></li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {error && (
+        <div className="p-3 bg-red-950/50 text-red-300 border border-red-800/80 rounded-2xl text-xs font-semibold flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+          <span>{error}</span>
+        </div>
+      )}
+      {successMsg && (
+        <div className="p-3 bg-emerald-950/50 text-emerald-300 border border-emerald-800/80 rounded-2xl text-xs font-semibold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+          <span>{successMsg}</span>
+        </div>
+      )}
+
+      {/* Report form shown before check-out */}
+      {showReport && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full sm:max-w-lg bg-[#131E36] border border-slate-700 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-black text-white">What did you work on today?</h3>
+                <p className="text-xs text-slate-400 mt-0.5">Main points only, one per line. Keep it short, in your own words.</p>
+              </div>
+              <button type="button" onClick={() => setShowReport(false)} disabled={!!busy} className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer">
+                <X className="w-5 h-5" />
               </button>
-              <button
-                type="button"
-                onClick={() => setWorkLocationType('WFH')}
-                className={`py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                  workLocationType === 'WFH'
-                    ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Home className="w-3.5 h-3.5" />
-                <span>🏡 Work From Home</span>
+            </div>
+
+            <textarea
+              value={report}
+              onChange={(e) => updateReport(e.target.value)}
+              onPaste={(e) => { e.preventDefault(); setPasteBlocked(true); }}
+              onDrop={(e) => e.preventDefault()}
+              rows={7}
+              autoFocus
+              placeholder={'- Installed 10 panels at Gulberg site\n- Followed up with 3 customers\n- Updated the stock register'}
+              className="w-full rounded-2xl bg-slate-950 border border-slate-700 focus:border-orange-500 focus:outline-none p-3.5 text-sm text-white placeholder:text-slate-600 resize-none"
+            />
+
+            <div className="flex items-center justify-between text-xs">
+              <span className={pasteBlocked ? 'text-amber-400' : 'text-slate-500'}>
+                {pasteBlocked ? 'Pasting is turned off. Please type your own points.' : `At least ${REPORT_MIN_WORDS} words.`}
+              </span>
+              <span className={`font-mono font-bold ${overLimit ? 'text-red-400' : words >= REPORT_MIN_WORDS ? 'text-emerald-400' : 'text-slate-400'}`}>
+                {words}/{REPORT_MAX_WORDS} words
+              </span>
+            </div>
+
+            {reportError && (
+              <div className="p-3 bg-red-950/50 text-red-300 border border-red-800/80 rounded-2xl text-xs font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+                <span>{reportError}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-3">
+              <button type="button" onClick={() => setShowReport(false)} disabled={!!busy}
+                className="py-3 rounded-2xl bg-slate-900 border border-slate-700 text-slate-300 font-bold text-sm hover:bg-slate-800 cursor-pointer">
+                Cancel
+              </button>
+              <button type="button" onClick={submitReportAndCheckOut} disabled={!!busy || overLimit || words < REPORT_MIN_WORDS}
+                className="py-3 rounded-2xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black text-sm flex items-center justify-center gap-2 cursor-pointer">
+                {busy === 'check-out' ? (
+                  <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Checking out…</>
+                ) : (
+                  <><Navigation className="w-4 h-4" /> Submit &amp; Check Out</>
+                )}
               </button>
             </div>
           </div>
-        ) : (
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-slate-400 font-medium">Work Mode:</span>
-            <span className="font-bold text-white px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-800">
-              {attendance?.workMode === 'WFH' || attendance?.isWorkFromHome
-                ? '🏡 Work From Home'
-                : '🏢 Office / On-Site'}
-            </span>
-          </div>
-        )}
-
-        {/* ========================================================================= */}
-        {/* TWO APP BUTTONS: CHECK IN & CHECK OUT (WITH FREEZE & DIM AS SPECIFIED) */}
-        {/* ========================================================================= */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-          {/* BUTTON 1: CHECK IN */}
-          <button
-            type="button"
-            onClick={handleCheckIn}
-            disabled={isCheckedIn || loading || gpsLoading}
-            className={`w-full py-3.5 px-4 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-2.5 transition-all select-none ${
-              isCheckedIn
-                ? 'bg-emerald-950/30 border border-emerald-800/40 text-emerald-400/80 cursor-not-allowed opacity-75'
-                : 'bg-emerald-600 hover:bg-emerald-500 active:scale-98 text-white shadow-lg shadow-emerald-950/40 border border-emerald-500/30 cursor-pointer'
-            }`}
-          >
-            {activeAction === 'check-in' && (gpsLoading || loading) ? (
-              <>
-                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
-                <span>Verifying GPS &amp; Checking In...</span>
-              </>
-            ) : isCheckedIn ? (
-              <>
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Checked In {clockInFormatted ? `(${clockInFormatted})` : ''}</span>
-              </>
-            ) : (
-              <>
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>Check In</span>
-              </>
-            )}
-          </button>
-
-          {/* BUTTON 2: CHECK OUT */}
-          <button
-            type="button"
-            onClick={handleCheckOut}
-            disabled={!isCheckedIn || isCheckedOut || loading || gpsLoading}
-            className={`w-full py-3.5 px-4 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-2.5 transition-all select-none ${
-              !isCheckedIn
-                ? 'bg-slate-900/60 border border-slate-800/80 text-slate-500 cursor-not-allowed opacity-50'
-                : isCheckedOut
-                ? 'bg-slate-900/80 border border-slate-800/80 text-slate-400/70 cursor-not-allowed opacity-75'
-                : 'bg-rose-600 hover:bg-rose-500 active:scale-98 text-white shadow-lg shadow-rose-950/40 border border-rose-500/30 cursor-pointer'
-            }`}
-          >
-            {activeAction === 'check-out' && (gpsLoading || loading) ? (
-              <>
-                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
-                <span>Verifying GPS &amp; Checking Out...</span>
-              </>
-            ) : isCheckedOut ? (
-              <>
-                <CheckCircle2 className="w-4 h-4 text-slate-400 shrink-0" />
-                <span>Checked Out {clockOutFormatted ? `(${clockOutFormatted})` : ''}</span>
-              </>
-            ) : (
-              <>
-                <LogOut className="w-4 h-4 shrink-0" />
-                <span>Check Out</span>
-              </>
-            )}
-          </button>
         </div>
-
-        {/* GPS Coordinates & Google Map Links if checked in */}
-        {isCheckedIn && (
-          <div className="pt-2 space-y-2">
-            <div className="p-3 bg-slate-900/80 border border-slate-800 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-3">
-                <Clock className="w-4 h-4 text-slate-400 shrink-0" />
-                <span className="text-slate-300">
-                  Clock In: <strong className="text-white">{clockInFormatted || '--:--'}</strong>
-                  {clockOutFormatted && (
-                    <> • Clock Out: <strong className="text-white">{clockOutFormatted}</strong></>
-                  )}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {mapsUrl && (
-                  <a
-                    href={mapsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-[#FF6B00] text-[11px] font-bold rounded-lg border border-slate-700 transition-all cursor-pointer"
-                  >
-                    <Navigation className="w-3 h-3" />
-                    <span>In Pin</span>
-                    <ExternalLink className="w-2.5 h-2.5 text-slate-400" />
-                  </a>
-                )}
-                {checkOutMapsUrl && (
-                  <a
-                    href={checkOutMapsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-rose-400 text-[11px] font-bold rounded-lg border border-slate-700 transition-all cursor-pointer"
-                  >
-                    <Navigation className="w-3 h-3" />
-                    <span>Out Pin</span>
-                    <ExternalLink className="w-2.5 h-2.5 text-slate-400" />
-                  </a>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* GPS Error Alert */}
-        {gpsError && (
-          <div className="p-3 bg-red-950/50 text-red-300 border border-red-800/80 rounded-2xl text-xs font-semibold flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
-            <span>{gpsError}</span>
-          </div>
-        )}
-
-        {/* Success Alert */}
-        {successMsg && (
-          <div className="p-3 bg-emerald-950/50 text-emerald-300 border border-emerald-800/80 rounded-2xl text-xs font-semibold flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-            <span>{successMsg}</span>
-          </div>
-        )}
-      </div>
+      )}
     </div>
   );
 }

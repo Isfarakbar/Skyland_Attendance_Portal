@@ -1,9 +1,12 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
 import Attendance from '@/models/Attendance';
 import User from '@/models/User';
 import CompanySettings from '@/models/CompanySettings';
+import DailyTask from '@/models/DailyTask';
+import { normalizeReport, validateReport } from '@/lib/taskReportRules';
+import { isSheetsConfigured, syncReportToSheet } from '@/lib/googleSheets';
 import { getTodayDateString, evaluateAttendanceStatus, DEFAULT_TIMEZONE, calculateWorkMinutes, calculateBreakMinutes } from '@/lib/attendanceUtils';
 
 export async function POST(req: NextRequest) {
@@ -13,7 +16,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { latitude, longitude, accuracy, siteName, notes, action, workMode } = await req.json();
+    const { latitude, longitude, accuracy, siteName, notes, action, workMode, taskReport } = await req.json();
+
+    // Every check-out must carry the day's work report
+    if (action === 'check-out') {
+      const reportError = validateReport(typeof taskReport === 'string' ? taskReport : '');
+      if (reportError) {
+        return NextResponse.json({ success: false, error: reportError, reportRequired: true }, { status: 400 });
+      }
+    }
 
     const latNum = Number(latitude);
     const lngNum = Number(longitude);
@@ -104,7 +115,30 @@ export async function POST(req: NextRequest) {
       if (notes?.trim()) {
         attendance.notes = `${attendance.notes ? attendance.notes + ' • ' : ''}${notes.trim()}`;
       }
+
+      // Save the report first: if that fails, the employee is not checked out and can retry
+      const report = await DailyTask.findOneAndUpdate(
+        { user: session.userId, date: todayStr, isDayReport: true },
+        {
+          $set: {
+            title: 'Daily Work Report',
+            description: normalizeReport(taskReport),
+            status: 'COMPLETED',
+            hoursSpent: Math.round((workMins / 60) * 10) / 10,
+            sheetSyncedAt: null,
+            sheetSyncError: null,
+          },
+          $setOnInsert: { isDayReport: true },
+        },
+        { upsert: true, new: true }
+      );
       await attendance.save();
+
+      // Mirror into the Google Sheet after the response is sent, so check-out stays fast
+      if (isSheetsConfigured()) {
+        const reportId = String(report._id);
+        after(async () => { await syncReportToSheet(reportId); });
+      }
 
       return NextResponse.json({
         success: true,

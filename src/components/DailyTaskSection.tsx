@@ -3,11 +3,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   CheckSquare,
-  Plus,
   Clock,
   CheckCircle2,
   AlertTriangle,
-  AlertCircle,
   Trash2,
   Calendar,
   FileText,
@@ -63,7 +61,6 @@ export default function DailyTaskSection({ userId }: DailyTaskSectionProps) {
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [showModal, setShowModal] = useState(false);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -75,16 +72,6 @@ export default function DailyTaskSection({ userId }: DailyTaskSectionProps) {
 
   // Expanded card tracking (set of task IDs)
   const [expandedTaskIds, setExpandedTaskIds] = useState<Set<string>>(new Set());
-
-  // Form State for new task submission
-  const [formDate, setFormDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [formTitle, setFormTitle] = useState('');
-  const [formDescription, setFormDescription] = useState('');
-  const [formStatus, setFormStatus] = useState<'COMPLETED' | 'IN_PROGRESS' | 'BLOCKED'>('COMPLETED');
-  const [formHoursSpent, setFormHoursSpent] = useState<string>('8');
-  const [formBlockers, setFormBlockers] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     fetchTasks();
@@ -149,48 +136,6 @@ export default function DailyTaskSection({ userId }: DailyTaskSectionProps) {
     const newStr = base.toISOString().split('T')[0];
     setCustomDate(newStr);
     setDateFilterMode('CUSTOM');
-  };
-
-  // Submit task handler
-  const handleSubmitTask = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-
-    if (!formTitle.trim() || !formDescription.trim()) {
-      setErrorMsg('Please enter both task title and detailed description');
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const res = await fetch('/api/tasks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          date: formDate,
-          title: formTitle.trim(),
-          description: formDescription.trim(),
-          status: formStatus,
-          hoursSpent: Number(formHoursSpent) || 0,
-          blockers: formBlockers.trim(),
-        }),
-      });
-
-      const data = await res.json();
-      if (data.success) {
-        setShowModal(false);
-        setFormTitle('');
-        setFormDescription('');
-        setFormBlockers('');
-        fetchTasks();
-      } else {
-        setErrorMsg(data.error || 'Failed to submit task');
-      }
-    } catch {
-      setErrorMsg('Network error submitting task');
-    } finally {
-      setSubmitting(false);
-    }
   };
 
   const handleDeleteTask = async (taskId: string) => {
@@ -472,12 +417,12 @@ export default function DailyTaskSection({ userId }: DailyTaskSectionProps) {
               {isAdminMode ? 'Management Task Command Center' : 'Daily Work Progress'}
             </div>
             <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-              {isAdminMode ? 'Employee Daily Work Reports' : 'My Daily Task Log'}
+              {isAdminMode ? 'Employee Daily Work Reports' : 'My Daily Reports'}
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
               {isAdminMode
                 ? 'Review detailed staff tasks, inspect historical work dates, track logged hours, and identify project blockers.'
-                : 'Log what you achieved today, record hours, and alert management of any project blockers.'}
+                : 'Your daily reports. A new report is added each time you check out.'}
             </p>
           </div>
 
@@ -493,14 +438,6 @@ export default function DailyTaskSection({ userId }: DailyTaskSectionProps) {
               <span className="hidden sm:inline">Refresh</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setShowModal(true)}
-              className="px-4 py-2.5 bg-gradient-to-r from-[#FF6B00] to-orange-500 hover:from-orange-500 hover:to-[#FF6B00] text-white text-xs font-bold rounded-2xl shadow-lg shadow-orange-500/20 flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Submit Daily Work</span>
-            </button>
           </div>
         </div>
 
@@ -868,159 +805,6 @@ export default function DailyTaskSection({ userId }: DailyTaskSectionProps) {
         </div>
       </div>
 
-      {/* Submit Task Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="bg-[#0D1527] rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border border-slate-800 animate-in zoom-in-95 duration-150 text-slate-200 my-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800 mb-4">
-              <div>
-                <h3 className="font-extrabold text-white text-lg">Submit Daily Work Progress</h3>
-                <p className="text-xs text-slate-400 mt-0.5">Record what you worked on, milestones achieved, and hours</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowModal(false)}
-                className="w-8 h-8 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {errorMsg && (
-              <div className="mb-4 p-3 rounded-xl bg-rose-950/60 border border-rose-800 text-xs text-rose-300 font-medium flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
-                <span>{errorMsg}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSubmitTask} className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-300 uppercase mb-1">Date</label>
-                  <input
-                    type="date"
-                    required
-                    value={formDate}
-                    onChange={(e) => setFormDate(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-xs text-white focus:outline-hidden focus:ring-2 focus:ring-[#FF6B00]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-300 uppercase mb-1">Hours Logged</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="18"
-                    step="0.5"
-                    value={formHoursSpent}
-                    onChange={(e) => setFormHoursSpent(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-xs text-white focus:outline-hidden focus:ring-2 focus:ring-[#FF6B00] font-mono"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-300 uppercase mb-1">Task Summary / Milestone</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Inverter Wiring & System Commissioning at Site 4"
-                  value={formTitle}
-                  onChange={(e) => setFormTitle(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-[#FF6B00]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-300 uppercase mb-1">Task Status</label>
-                <div className="grid grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setFormStatus('COMPLETED')}
-                    className={`py-2 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
-                      formStatus === 'COMPLETED'
-                        ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
-                        : 'bg-slate-900/60 text-slate-400 border-slate-800 hover:bg-slate-800 hover:text-white'
-                    }`}
-                  >
-                    Completed
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFormStatus('IN_PROGRESS')}
-                    className={`py-2 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
-                      formStatus === 'IN_PROGRESS'
-                        ? 'bg-amber-600 text-white border-amber-500 shadow-sm'
-                        : 'bg-slate-900/60 text-slate-400 border-slate-800 hover:bg-slate-800 hover:text-white'
-                    }`}
-                  >
-                    In Progress
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFormStatus('BLOCKED')}
-                    className={`py-2 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
-                      formStatus === 'BLOCKED'
-                        ? 'bg-rose-600 text-white border-rose-500 shadow-sm'
-                        : 'bg-slate-900/60 text-slate-400 border-slate-800 hover:bg-slate-800 hover:text-white'
-                    }`}
-                  >
-                    Blocked
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-300 uppercase mb-1">
-                  Detailed Work Breakdown / Description
-                </label>
-                <textarea
-                  rows={5}
-                  required
-                  placeholder="Describe the steps completed, site observations, or deliverables in full detail..."
-                  value={formDescription}
-                  onChange={(e) => setFormDescription(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-[#FF6B00] leading-relaxed"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-300 uppercase mb-1">
-                  Blockers / Dependency (Optional)
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Waiting for 32A DC circuit breaker delivery from warehouse"
-                  value={formBlockers}
-                  onChange={(e) => setFormBlockers(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-[#FF6B00]"
-                />
-              </div>
-
-              <div className="flex items-center gap-2 justify-end pt-3 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-400 hover:text-white cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-5 py-2.5 bg-gradient-to-r from-[#FF6B00] to-orange-500 hover:from-orange-500 hover:to-[#FF6B00] text-white text-xs font-bold rounded-xl shadow-lg shadow-orange-500/20 cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
-                >
-                  {submitting ? (
-                    <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  ) : null}
-                  <span>{submitting ? 'Submitting...' : 'Submit Work Report'}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

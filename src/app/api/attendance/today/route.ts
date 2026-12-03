@@ -3,6 +3,7 @@ import { getSession } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
 import Attendance from '@/models/Attendance';
 import CompanySettings from '@/models/CompanySettings';
+import DailyTask from '@/models/DailyTask';
 import { getTodayDateString, calculateBreakMinutes } from '@/lib/attendanceUtils';
 
 export async function GET() {
@@ -17,7 +18,10 @@ export async function GET() {
     const timezone = settings?.timezone || 'Asia/Karachi';
     const todayStr = getTodayDateString(new Date(), timezone);
 
-    const attendance = await Attendance.findOne({ user: session.userId, date: todayStr }).lean();
+    const [attendance, dayReport] = await Promise.all([
+      Attendance.findOne({ user: session.userId, date: todayStr }).lean(),
+      DailyTask.findOne({ user: session.userId, date: todayStr, isDayReport: true }).select('description updatedAt').lean(),
+    ]);
 
     let state = 'NOT_CLOCKED_IN';
     let currentBreak = null;
@@ -43,6 +47,7 @@ export async function GET() {
       success: true,
       state,
       attendance,
+      dayReport,
       currentBreak,
       totalBreakMinutes: totalBreakMins,
       settings: settings || {
