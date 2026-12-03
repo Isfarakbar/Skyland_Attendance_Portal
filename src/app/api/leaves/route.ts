@@ -65,6 +65,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Invalid date format (expected YYYY-MM-DD)' }, { status: 400 });
     }
 
+    const VALID_LEAVE_TYPES = ['FULL_OFF', 'HALF_LEAVE', 'SICK', 'CASUAL', 'ANNUAL', 'UNPAID'];
+    if (typeof leaveType !== 'string' || !VALID_LEAVE_TYPES.includes(leaveType.toUpperCase())) {
+      return NextResponse.json({ success: false, error: 'Invalid leave type' }, { status: 400 });
+    }
+
     const isHalfDay = (leaveType as string).toUpperCase() === 'HALF_LEAVE';
     const effectiveEndDate = isHalfDay ? startDate : endDate;
 
@@ -82,11 +87,12 @@ export async function POST(req: NextRequest) {
       ? settings.workingDays
       : [1, 2, 3, 4, 5];
 
+    const holidays = new Set<string>(Array.isArray(settings?.companyHolidays) ? settings.companyHolidays : []);
     let workingDayCount = 0;
     const cursor = new Date(startDate + 'T00:00:00Z');
     const endCursor = new Date(effectiveEndDate + 'T00:00:00Z');
     while (cursor <= endCursor) {
-      if (workingDays.includes(cursor.getUTCDay())) {
+      if (workingDays.includes(cursor.getUTCDay()) && !holidays.has(cursor.toISOString().substring(0, 10))) {
         workingDayCount++;
       }
       cursor.setUTCDate(cursor.getUTCDate() + 1);

@@ -16,10 +16,8 @@ import {
   User as UserIcon,
   Users,
   Search,
-  Filter,
   ChevronLeft,
   ChevronRight,
-  Building2,
   RefreshCw,
   Layers,
   CalendarDays,
@@ -133,17 +131,15 @@ export default function DailyTaskSection({ userId }: DailyTaskSectionProps) {
   };
 
   // Quick date helper strings
-  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
-  const yesterdayStr = useMemo(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 1);
-    return d.toISOString().split('T')[0];
-  }, []);
-
-  const weekAgoStr = useMemo(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 7);
-    return d.toISOString().split('T')[0];
+  // Local calendar dates (toISOString() would give the UTC date, which is the previous
+  // day in Pakistan between midnight and 5 AM)
+  const [todayStr, yesterdayStr, weekAgoStr] = useMemo(() => {
+    const localDate = (offsetDays: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() - offsetDays);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    return [localDate(0), localDate(1), localDate(7)];
   }, []);
 
   // Jump date by -1 or +1 day
@@ -224,13 +220,6 @@ export default function DailyTaskSection({ userId }: DailyTaskSectionProps) {
     });
   };
 
-  const handleExpandAll = () => {
-    if (expandedTaskIds.size === filteredTasks.length) {
-      setExpandedTaskIds(new Set());
-    } else {
-      setExpandedTaskIds(new Set(filteredTasks.map((t) => t._id)));
-    }
-  };
 
   // Filter tasks
   const filteredTasks = useMemo(() => {
@@ -282,6 +271,14 @@ export default function DailyTaskSection({ userId }: DailyTaskSectionProps) {
       return true;
     });
   }, [tasks, selectedEmployeeId, dateFilterMode, customDate, statusFilter, searchQuery, todayStr, yesterdayStr, weekAgoStr]);
+
+  const handleExpandAll = () => {
+    if (expandedTaskIds.size === filteredTasks.length) {
+      setExpandedTaskIds(new Set());
+    } else {
+      setExpandedTaskIds(new Set(filteredTasks.map((t) => t._id)));
+    }
+  };
 
   // Management KPIs
   const stats = useMemo(() => {

@@ -5,24 +5,14 @@ import {
   X,
   User,
   Briefcase,
-  Building2,
   DollarSign,
   Laptop,
   Calendar,
-  CreditCard,
-  Phone,
-  Mail,
-  ShieldCheck,
   CheckCircle2,
   AlertCircle,
   Plus,
   Trash2,
-  Edit3,
   Check,
-  Cpu,
-  MapPin,
-  Clock,
-  HeartHandshake,
   KeyRound,
 } from 'lucide-react';
 import { calculateFBRTax } from '@/lib/taxCalculator';
@@ -60,6 +50,7 @@ interface EmployeeData {
   weeklyOffDays?: number[];
   weeklyHalfDays?: number[];
   joinDate?: string | Date;
+  exitDate?: string | Date | null;
   isActive: boolean;
   leaveBalance?: { sick: number; casual: number; annual: number };
   bankName?: string;
@@ -154,6 +145,11 @@ export default function AdminEditEmployeeModal({
   const [reportingManager, setReportingManager] = useState(employee.reportingManager || 'CEO');
   const [employmentType, setEmploymentType] = useState(employee.employmentType || 'Full-time Permanent');
   const [isActive, setIsActive] = useState(employee.isActive ?? true);
+  // Last working day, used to pro-rate the final month's salary
+  const [exitDate, setExitDate] = useState<string>(() => {
+    const d = employee.exitDate ? new Date(employee.exitDate) : new Date();
+    return isNaN(d.getTime()) ? new Date().toISOString().substring(0, 10) : d.toISOString().substring(0, 10);
+  });
   const [newPassword, setNewPassword] = useState('');
 
   // Joining Date & Schedule
@@ -178,9 +174,9 @@ export default function AdminEditEmployeeModal({
 
   // Form states - Compensation & Leaves
   const [baseSalary, setBaseSalary] = useState<number>(employee.baseSalary || 30000);
-  const [sickLeaves, setSickLeaves] = useState<number>(employee.leaveBalance?.sick ?? 8);
-  const [casualLeaves, setCasualLeaves] = useState<number>(employee.leaveBalance?.casual ?? 10);
-  const [annualLeaves, setAnnualLeaves] = useState<number>(employee.leaveBalance?.annual ?? 14);
+  const [sickLeaves] = useState<number>(employee.leaveBalance?.sick ?? 8);
+  const [casualLeaves] = useState<number>(employee.leaveBalance?.casual ?? 10);
+  const [annualLeaves] = useState<number>(employee.leaveBalance?.annual ?? 14);
 
   // Bank details
   const [bankName, setBankName] = useState(employee.bankName || 'Meezan Bank');
@@ -273,6 +269,7 @@ export default function AdminEditEmployeeModal({
         weeklyHalfDays: normalizeDayNumbers(weeklyHalfDays, []),
         joinDate,
         isActive,
+        ...(!isActive && exitDate ? { exitDate } : {}),
         ...(newPassword.trim() ? { newPassword: newPassword.trim() } : {}),
         baseSalary: Number(baseSalary) || 30000,
         address: address.trim(),
@@ -695,6 +692,18 @@ export default function AdminEditEmployeeModal({
                     {isActive ? '✓ Active Staff' : '✗ Deactivated'}
                   </button>
                 </div>
+                {!isActive && (
+                  <div className="mt-3 flex flex-col sm:flex-row sm:items-center gap-2">
+                    <label className="text-xs font-bold text-slate-300 sm:w-40">Last Working Day</label>
+                    <input
+                      type="date"
+                      value={exitDate}
+                      onChange={(e) => setExitDate(e.target.value)}
+                      className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-hidden focus:ring-2 focus:ring-[#FF6B00]"
+                    />
+                    <span className="text-[11px] text-slate-400">Final month salary is pro-rated up to this date.</span>
+                  </div>
+                )}
               </div>
             </div>
           )}

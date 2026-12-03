@@ -13,6 +13,8 @@ export interface ILeaveRequest extends Document {
   status: LeaveStatus;
   reviewedBy?: mongoose.Types.ObjectId;
   reviewNote?: string;
+  /** Days actually taken off the user's leave balance on approval (refunded on reversal). */
+  balanceDeducted?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -37,6 +39,7 @@ const LeaveRequestSchema = new Schema<ILeaveRequest>(
     },
     reviewedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     reviewNote: { type: String, default: '' },
+    balanceDeducted: { type: Number, default: null },
   },
   {
     timestamps: true,

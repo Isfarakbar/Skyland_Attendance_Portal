@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Download, FileSpreadsheet, DollarSign, Calendar, Search, AlertCircle, ArrowDownRight, User, Eye, EyeOff, Printer, FileText, X, Info } from 'lucide-react';
-import { PayrollRecord } from '@/app/api/payroll/route';
+import { Download, FileSpreadsheet, DollarSign, Calendar, Search, AlertCircle, ArrowDownRight, Eye, EyeOff, Printer, FileText, X, Info } from 'lucide-react';
+import type { PayrollRecord } from '@/lib/payroll';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -329,6 +329,11 @@ export default function SalarySheet({ isEmployeeOnly = false, userId }: SalarySh
                       <div className="text-white font-semibold">
                         {record.totalOffs} <span className="text-slate-400 font-normal">/ {record.allowedOffs} free</span>
                       </div>
+                      {record.unmarkedDays > 0 && (
+                        <div className="text-[10px] text-amber-300 font-bold" title="Past working days with no attendance mark, counted as offs">
+                          incl. {record.unmarkedDays} unmarked
+                        </div>
+                      )}
                       {Boolean((record as any).concessionDays) && (
                         <div className="text-[10px] text-purple-300 font-bold">
                           🎁 {(record as any).concessionDays}d Waived
@@ -353,13 +358,17 @@ export default function SalarySheet({ isEmployeeOnly = false, userId }: SalarySh
                       )}
                     </td>
 
-                    {/* Leave Cuts */}
+                    {/* Leave Cuts (+ pro-rata for partial months) */}
                     <td className="py-3.5 px-3 text-right font-bold text-rose-400">
-                      {(record as any).leaveDeduction !== undefined && (record as any).leaveDeduction > 0
-                        ? `-PKR ${(record as any).leaveDeduction.toLocaleString()}`
-                        : record.totalDeduction > 0 && !((record as any).taxDeduction)
-                        ? `-PKR ${record.totalDeduction.toLocaleString()}`
-                        : 'PKR 0'}
+                      {record.leaveDeduction > 0 ? `-PKR ${record.leaveDeduction.toLocaleString()}` : 'PKR 0'}
+                      {record.prorationDeduction > 0 && (
+                        <span className="block text-[9px] font-bold text-sky-300" title={`${record.notEmployedDays} of ${record.daysInMonth} days before joining / after exit`}>
+                          Pro-rata -PKR {record.prorationDeduction.toLocaleString()}
+                        </span>
+                      )}
+                      {!record.isActive && (
+                        <span className="block text-[9px] text-slate-400">Left</span>
+                      )}
                     </td>
 
                     {/* Income Tax */}
@@ -585,9 +594,19 @@ export default function SalarySheet({ isEmployeeOnly = false, userId }: SalarySh
                   </div>
                 )}
 
+                {selectedPayslipRecord.prorationDeduction > 0 && (
+                  <div className="flex items-center justify-between text-sky-300">
+                    <span>Pro-rata ({selectedPayslipRecord.notEmployedDays} of {selectedPayslipRecord.daysInMonth} days before joining / after exit)</span>
+                    <span className="font-mono font-bold">-PKR {selectedPayslipRecord.prorationDeduction.toLocaleString()}</span>
+                  </div>
+                )}
+
                 {selectedPayslipRecord.excessOffs > 0 && (
                   <div className="flex items-center justify-between text-rose-400">
-                    <span>Excess Unpaid Offs ({selectedPayslipRecord.excessOffs} day(s) deducted)</span>
+                    <span>
+                      Excess Unpaid Offs ({selectedPayslipRecord.excessOffs} day(s) deducted
+                      {selectedPayslipRecord.unmarkedDays > 0 ? `, incl. ${selectedPayslipRecord.unmarkedDays} unmarked` : ''})
+                    </span>
                     <span className="font-mono font-bold">-PKR {selectedPayslipRecord.offDeduction.toLocaleString()}</span>
                   </div>
                 )}

@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/mongodb';
 import User from '@/models/User';
-import { comparePassword, setSessionCookie } from '@/lib/auth';
+import { comparePassword, setSessionCookie, generateOtp } from '@/lib/auth';
 import { sendVerificationEmail } from '@/lib/email';
+import { getClientIp, rateLimit, checkLimit, recordHit } from '@/lib/rateLimit';
+
+const FAILED_LOGIN_LIMIT = 10;
+const FAILED_LOGIN_WINDOW_SECONDS = 15 * 60;
 
 export async function POST(req: NextRequest) {
   try {
@@ -15,16 +19,36 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const normalizedEmail = String(email).toLowerCase().trim();
+    // Per-IP cap on all attempts; per-account cap on *failed* attempts only, so a
+    // stranger can't lock someone out just by trying their email.
+    const failKey = `login-fail:email:${normalizedEmail}`;
+    const blocked =
+      (await rateLimit(`login:ip:${getClientIp(req)}`, 30, 15 * 60)) ||
+      (await checkLimit(failKey, FAILED_LOGIN_LIMIT));
+    if (blocked) return blocked;
+
     await connectToDatabase();
 
-    const user = await User.findOne({ email: email.toLowerCase().trim() });
+    const user = await User.findOne({ email: normalizedEmail });
     if (!user) {
+      await recordHit(failKey, FAILED_LOGIN_WINDOW_SECONDS);
       return NextResponse.json(
         { success: false, error: 'Invalid email or password' },
         { status: 401 }
       );
     }
 
+    const isMatch = await comparePassword(password, user.password);
+    if (!isMatch) {
+      await recordHit(failKey, FAILED_LOGIN_WINDOW_SECONDS);
+      return NextResponse.json(
+        { success: false, error: 'Invalid email or password' },
+        { status: 401 }
+      );
+    }
+
+    // Checked only after the password so the endpoint doesn't reveal which emails exist
     if (!user.isActive) {
       return NextResponse.json(
         { success: false, error: 'Account is deactivated. Please contact HR.' },
@@ -32,20 +56,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const isMatch = await comparePassword(password, user.password);
-    if (!isMatch) {
-      return NextResponse.json(
-        { success: false, error: 'Invalid email or password' },
-        { status: 401 }
-      );
-    }
-
     // Check if email is verified
     if (user.isEmailVerified === false) {
       // Generate and send a fresh OTP
-      const verificationOtp = Math.floor(100000 + Math.random() * 900000).toString();
+      const verificationOtp = generateOtp();
       user.verificationCode = verificationOtp;
       user.verificationCodeExpires = new Date(Date.now() + 15 * 60 * 1000);
+      user.codeAttempts = 0;
       await user.save();
 
       await sendVerificationEmail(user.email, user.name, verificationOtp);

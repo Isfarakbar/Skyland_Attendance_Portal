@@ -370,7 +370,7 @@ export default function DashboardPage() {
                   onRefresh={handleRefreshAll}
                 />
               ) : isAdmin ? (
-                /* ADMIN MASTER DASHBOARD: Master Controls, Device Sync, Quick Attendance, Staff Monitor */
+                /* ADMIN MASTER DASHBOARD: Master Controls, Quick Attendance, Staff Monitor */
                 <AdminDashboardView
                   stats={dashboardStats}
                   lateEmployees={lateEmployees}
@@ -381,7 +381,7 @@ export default function DashboardPage() {
                   onRefresh={handleRefreshAll}
                 />
               ) : (
-                /* STAFF EMPLOYEE DASHBOARD: Office Biometric or Site GPS + Daily Task Submission + Profile */
+                /* STAFF EMPLOYEE DASHBOARD: GPS Check-in + Daily Task Submission + Profile */
                 <EmployeeDashboardView
                   user={user}
                   todayData={todayData}

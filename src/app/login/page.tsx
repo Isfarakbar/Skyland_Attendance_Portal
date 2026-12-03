@@ -9,7 +9,7 @@ export default function LoginPage() {
   const router = useRouter();
   const [mode, setMode] = useState<'signin' | 'register'>('signin');
 
-  const [checkingSession, setCheckingSession] = useState(true);
+  const [, setCheckingSession] = useState(true);
   const [hasCachedSession, setHasCachedSession] = useState(false);
 
   useEffect(() => {

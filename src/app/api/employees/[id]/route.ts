@@ -58,6 +58,18 @@ export async function PUT(
       return NextResponse.json({ success: false, error: 'Cannot modify a Developer account' }, { status: 403 });
     }
 
+    // Managers may only manage regular staff. Without this, a manager could reset an
+    // Admin/CEO password (or deactivate them) and take over a higher-privileged account.
+    if (session.role === 'manager' && ['admin', 'ceo', 'manager'].includes(targetEmployee.role) && String(targetEmployee._id) !== session.userId) {
+      return NextResponse.json({ success: false, error: 'Managers cannot modify Admin, CEO or other Manager accounts' }, { status: 403 });
+    }
+    if (session.role === 'manager' && String(targetEmployee._id) === session.userId && (
+        (body.role !== undefined && body.role !== targetEmployee.role) ||
+        (body.baseSalary !== undefined && Number(body.baseSalary) !== Number(targetEmployee.baseSalary)) ||
+        (body.isActive !== undefined && Boolean(body.isActive) !== Boolean(targetEmployee.isActive)))) {
+      return NextResponse.json({ success: false, error: 'Managers cannot change their own role, salary or active status' }, { status: 403 });
+    }
+
     if (body.role !== undefined) {
       if (body.role === 'developer' && session.role !== 'developer') {
         return NextResponse.json({ success: false, error: 'Only a Developer can assign the developer role' }, { status: 403 });
@@ -173,6 +185,18 @@ export async function PUT(
       }
     }
 
+    // Exit date drives final-month salary pro-rating. Deactivating records it (defaults
+    // to today); reactivating clears it.
+    const parsedExit = body.exitDate ? new Date(body.exitDate) : null;
+    const validExit = parsedExit && !isNaN(parsedExit.getTime()) ? parsedExit : null;
+    if (body.isActive === false && targetEmployee.isActive !== false) {
+      updateData.exitDate = validExit || new Date();
+    } else if (body.isActive === true) {
+      updateData.exitDate = null;
+    } else if (body.exitDate !== undefined && targetEmployee.isActive === false) {
+      updateData.exitDate = validExit;
+    }
+
     if (typeof body.newPassword === 'string' && body.newPassword.trim().length > 0) {
       if (body.newPassword.trim().length < 6) {
         return NextResponse.json({ success: false, error: 'New password must be at least 6 characters' }, { status: 400 });
@@ -181,7 +205,7 @@ export async function PUT(
       updateData.isEmailVerified = true;
     }
 
-    const updatedUser = await User.findByIdAndUpdate(id, updateData, { new: true }).select(SENSITIVE_FIELDS);
+    const updatedUser = await User.findByIdAndUpdate(id, updateData, { new: true, runValidators: true }).select(SENSITIVE_FIELDS);
     if (!updatedUser) {
       return NextResponse.json({ success: false, error: 'Employee not found' }, { status: 404 });
     }
@@ -217,6 +241,13 @@ export async function DELETE(
     const user = await User.findById(id);
     if (!user) {
       return NextResponse.json({ success: false, error: 'Employee not found' }, { status: 404 });
+    }
+
+    if (user.role === 'developer' && session.role !== 'developer') {
+      return NextResponse.json({ success: false, error: 'Cannot delete a Developer account' }, { status: 403 });
+    }
+    if (user.role === 'ceo' && !['developer', 'ceo'].includes(session.role)) {
+      return NextResponse.json({ success: false, error: 'Only the CEO or a Developer can delete a CEO account' }, { status: 403 });
     }
 
     // Cascade delete related records

@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/mongodb';
 import User, { UserRole } from '@/models/User';
-import { hashPassword } from '@/lib/auth';
+import { hashPassword, generateOtp } from '@/lib/auth';
 import { sendVerificationEmail } from '@/lib/email';
 import { generateNextEmployeeId } from '@/lib/attendanceUtils';
+import { getClientIp, rateLimit } from '@/lib/rateLimit';
 
 export async function POST(req: NextRequest) {
   try {
@@ -22,6 +23,9 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+
+    const blocked = await rateLimit(`register:ip:${getClientIp(req)}`, 5, 60 * 60);
+    if (blocked) return blocked;
 
     await connectToDatabase();
 
@@ -62,7 +66,7 @@ export async function POST(req: NextRequest) {
     const hashedPassword = await hashPassword(password);
 
     // Generate 6-digit OTP code for verification
-    const verificationOtp = Math.floor(100000 + Math.random() * 900000).toString();
+    const verificationOtp = generateOtp();
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
 
     const newUser = await User.create({

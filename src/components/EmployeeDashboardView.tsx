@@ -26,12 +26,10 @@ export default function EmployeeDashboardView({
   todayData,
   employeeStats,
   onOpenCompleteProfile,
-  onOpenTab,
   onRefresh,
 }: EmployeeDashboardViewProps) {
   const attendance = todayData?.attendance;
   const isCheckedIn = !!attendance?.clockIn;
-  const isCheckedOut = !!attendance?.clockOut;
 
   const formatTime = (isoString?: string | null) => {
     if (!isoString) return '--:--';

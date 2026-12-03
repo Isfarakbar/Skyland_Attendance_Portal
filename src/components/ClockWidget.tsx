@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Clock, CheckCircle2, AlertTriangle, AlertCircle, Calendar, ShieldCheck, Info } from 'lucide-react';
+import { Clock, CheckCircle2, Calendar, ShieldCheck } from 'lucide-react';
 import { format } from 'date-fns';
 
 interface ClockWidgetProps {
@@ -24,7 +24,7 @@ export default function ClockWidget({ todayData }: ClockWidgetProps) {
         badgeBg: 'bg-slate-900 text-slate-400 border-slate-800',
         dotBg: 'bg-slate-500',
         title: 'Pending Punch',
-        description: 'Office attendance is automatically recorded when you scan your fingerprint at reception.',
+        description: 'Mark your attendance with GPS check-in, or management will record it in the Desk Register.',
       };
     }
 
@@ -149,8 +149,8 @@ export default function ClockWidget({ todayData }: ClockWidgetProps) {
             <span>Attendance Policy</span>
           </div>
           <p className="text-[11px] text-slate-400 leading-relaxed">
-            Attendance is recorded directly via biometric fingerprint or live site GPS.
-            Policy: <strong className="text-slate-200">1 free off</strong> and <strong className="text-slate-200">2 free half leaves</strong> per month. Excess leaves deducted at per-day income rate (Pay ÷ 30).
+            Attendance is recorded via GPS self check-in/check-out or manually by management in the Desk Register.
+            Each month includes free offs and half leaves set by management; anything beyond that is deducted at the per-day rate.
           </p>
         </div>
       </div>

@@ -12,13 +12,9 @@ import {
   FileText,
   Trash2,
   Activity,
-  Calendar,
-  User as UserIcon,
   Search,
   Check,
   AlertTriangle,
-  Clock,
-  Sparkles
 } from 'lucide-react';
 
 export default function DeveloperConsole() {
@@ -30,7 +26,7 @@ export default function DeveloperConsole() {
   const [refreshing, setRefreshing] = useState(false);
 
   // Portal Designer Form State
-  const [settingsLoading, setSettingsLoading] = useState(false);
+  const [, setSettingsLoading] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsMsg, setSettingsMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [settingsForm, setSettingsForm] = useState({

@@ -6,19 +6,13 @@ import {
   Clock,
   AlertTriangle,
   CheckCircle2,
-  MapPin,
-  Building,
   ExternalLink,
-  Calendar,
-  Sparkles,
   Search,
-  CheckSquare,
   ShieldCheck,
   UserCheck,
   UserX,
   Palmtree,
   ArrowUpRight,
-  TrendingUp,
 } from 'lucide-react';
 
 interface CeoDashboardViewProps {
@@ -35,7 +29,6 @@ export default function CeoDashboardView({
   stats,
   lateEmployees,
   presentEmployees,
-  absentEmployees,
   recentTasks,
   onOpenTab,
   onRefresh,

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Palmtree, Plus, Clock, CheckCircle2, XCircle, AlertCircle, Trash2, Calendar, DollarSign, Info } from 'lucide-react';
+import { Palmtree, Plus, Clock, CheckCircle2, XCircle, AlertCircle, Trash2 } from 'lucide-react';
 import { format, differenceInBusinessDays, parseISO } from 'date-fns';
 
 interface LeaveItem {

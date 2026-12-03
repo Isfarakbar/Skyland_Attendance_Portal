@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
 import Attendance from '@/models/Attendance';
+import { isValidDateParam } from '@/lib/attendanceUtils';
 
 export async function POST(req: NextRequest) {
   try {
@@ -12,7 +13,7 @@ export async function POST(req: NextRequest) {
 
     const { userId, date, note } = await req.json();
 
-    if (!date || typeof date !== 'string') {
+    if (!date || typeof date !== 'string' || !isValidDateParam(date)) {
       return NextResponse.json({ success: false, error: 'Date is required (YYYY-MM-DD)' }, { status: 400 });
     }
 
@@ -30,10 +31,13 @@ export async function POST(req: NextRequest) {
         $set: {
           employeeNote: trimmedNote,
         },
+        // A note on an otherwise unmarked day must not create an "OFF" mark by itself;
+        // isNoteOnly tells payroll to treat the day as unmarked.
         $setOnInsert: {
           user: targetUserId,
           date,
           status: 'OFF',
+          isNoteOnly: true,
           source: 'WEB',
           totalWorkMinutes: 0,
           totalBreakMinutes: 0,
@@ -72,6 +76,8 @@ export async function DELETE(req: NextRequest) {
 
     await connectToDatabase();
 
+    // Note-only placeholder records are removed entirely when their note is cleared
+    await Attendance.deleteOne({ user: targetUserId, date, isNoteOnly: true, clockIn: null, hasConcession: { $ne: true } });
     const attendance = await Attendance.findOneAndUpdate(
       { user: targetUserId, date },
       { $set: { employeeNote: '' } },

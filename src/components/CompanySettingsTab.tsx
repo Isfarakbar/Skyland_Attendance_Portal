@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Sliders, Clock, Building, ShieldCheck, CheckCircle2, Calculator, Info, ChevronDown, ChevronUp, Table, DollarSign } from 'lucide-react';
+import { Sliders, CheckCircle2, Calculator, Info, ChevronDown, ChevronUp, Table } from 'lucide-react';
 import { FBR_TAX_SLABS_2026_27, calculateFBRTax } from '@/lib/taxCalculator';
 
 export default function CompanySettingsTab() {
@@ -19,6 +19,10 @@ export default function CompanySettingsTab() {
   const [allowedFreeLeaves, setAllowedFreeLeaves] = useState(1);
   const [allowedFreeHalfLeaves, setAllowedFreeHalfLeaves] = useState(1);
   const [salaryCalculationDays, setSalaryCalculationDays] = useState(30);
+  const [countUnmarkedDaysAsAbsent, setCountUnmarkedDaysAsAbsent] = useState(true);
+  const [unmarkedAbsenceStartDate, setUnmarkedAbsenceStartDate] = useState('2026-12-01');
+  const [companyHolidays, setCompanyHolidays] = useState<string[]>([]);
+  const [newHoliday, setNewHoliday] = useState('');
   const [taxDeductionEnabled, setTaxDeductionEnabled] = useState(true);
   const [taxCalculationMode, setTaxCalculationMode] = useState<'FBR_SLABS' | 'FLAT_RATE'>('FBR_SLABS');
   const [taxYear, setTaxYear] = useState('2026-27');
@@ -48,6 +52,9 @@ export default function CompanySettingsTab() {
         setAllowedFreeLeaves(data.settings.allowedFreeLeaves ?? 1);
         setAllowedFreeHalfLeaves(data.settings.allowedFreeHalfLeaves ?? 1);
         setSalaryCalculationDays(data.settings.salaryCalculationDays ?? 30);
+        setCountUnmarkedDaysAsAbsent(data.settings.countUnmarkedDaysAsAbsent ?? true);
+        setUnmarkedAbsenceStartDate(data.settings.unmarkedAbsenceStartDate || '2026-12-01');
+        setCompanyHolidays(Array.isArray(data.settings.companyHolidays) ? data.settings.companyHolidays : []);
         setTaxDeductionEnabled(data.settings.taxDeductionEnabled ?? true);
         setTaxCalculationMode(data.settings.taxCalculationMode || 'FBR_SLABS');
         setTaxYear(data.settings.taxYear || '2026-27');
@@ -81,6 +88,9 @@ export default function CompanySettingsTab() {
           allowedFreeLeaves,
           allowedFreeHalfLeaves,
           salaryCalculationDays,
+          countUnmarkedDaysAsAbsent,
+          unmarkedAbsenceStartDate,
+          companyHolidays,
           taxDeductionEnabled,
           taxCalculationMode,
           taxYear,
@@ -286,6 +296,79 @@ export default function CompanySettingsTab() {
                 />
                 <p className="text-[11px] text-slate-400 mt-1">Daily rate = Base Salary ÷ Divisor (default: 30)</p>
               </div>
+            </div>
+
+            <div className="mt-4 p-4 rounded-xl bg-slate-950/60 border border-slate-800 flex flex-col sm:flex-row sm:items-end gap-4">
+              <div className="flex-1">
+                <label className="flex items-center gap-2 text-xs font-bold text-slate-300 uppercase cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={countUnmarkedDaysAsAbsent}
+                    onChange={(e) => setCountUnmarkedDaysAsAbsent(e.target.checked)}
+                    className="w-4 h-4 accent-[#FF6B00]"
+                  />
+                  Count unmarked working days as Off
+                </label>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  A past working day with no punch, no Desk Register entry and no approved leave is counted as an off in payroll
+                  (weekly off days are never counted). Turn off if attendance is not marked every day.
+                </p>
+              </div>
+              <div className="sm:w-48">
+                <label className="block text-xs font-bold text-slate-300 uppercase mb-1">Apply From</label>
+                <input
+                  type="date"
+                  value={unmarkedAbsenceStartDate}
+                  disabled={!countUnmarkedDaysAsAbsent}
+                  onChange={(e) => setUnmarkedAbsenceStartDate(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-hidden focus:ring-2 focus:ring-[#FF6B00] disabled:opacity-50"
+                />
+              </div>
+            </div>
+
+            <div className="mt-4 p-4 rounded-xl bg-slate-950/60 border border-slate-800">
+              <label className="block text-xs font-bold text-slate-300 uppercase mb-1">Company / Public Holidays</label>
+              <p className="text-[11px] text-slate-400 mb-3">
+                Holidays are never counted as offs or unmarked absences, and are skipped when counting leave days.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="date"
+                  value={newHoliday}
+                  onChange={(e) => setNewHoliday(e.target.value)}
+                  className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-hidden focus:ring-2 focus:ring-[#FF6B00]"
+                />
+                <button
+                  type="button"
+                  disabled={!newHoliday}
+                  onClick={() => {
+                    if (newHoliday && !companyHolidays.includes(newHoliday)) {
+                      setCompanyHolidays([...companyHolidays, newHoliday].sort());
+                    }
+                    setNewHoliday('');
+                  }}
+                  className="px-3 py-2 rounded-xl text-xs font-bold bg-[#FF6B00] text-white disabled:opacity-40 cursor-pointer"
+                >
+                  Add Holiday
+                </button>
+              </div>
+              {companyHolidays.length > 0 && (
+                <div className="flex flex-wrap gap-2 mt-3">
+                  {companyHolidays.map((d) => (
+                    <span key={d} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-900 border border-slate-700 text-slate-200">
+                      {d}
+                      <button
+                        type="button"
+                        onClick={() => setCompanyHolidays(companyHolidays.filter((h) => h !== d))}
+                        className="text-slate-400 hover:text-rose-400 cursor-pointer"
+                        aria-label={`Remove holiday ${d}`}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 

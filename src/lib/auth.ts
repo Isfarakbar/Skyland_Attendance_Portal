@@ -1,10 +1,12 @@
 import { SignJWT, jwtVerify } from 'jose';
 import bcrypt from 'bcryptjs';
 import { cookies } from 'next/headers';
-import { UserRole } from '@/models/User';
+import { randomInt } from 'crypto';
+import mongoose from 'mongoose';
+import User, { UserRole } from '@/models/User';
+import { connectToDatabase } from '@/lib/mongodb';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'skyland_super_secret_jwt_key_2026_portal';
-const key = new TextEncoder().encode(JWT_SECRET);
+import { getJwtKey } from '@/lib/jwtKey';
 
 export const COOKIE_NAME = 'skyland_token';
 // 365 days persistent session so employees never have to log in daily after installing the app
@@ -34,12 +36,12 @@ export async function signToken(payload: TokenPayload): Promise<string> {
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime('365d')
-    .sign(key);
+    .sign(getJwtKey());
 }
 
 export async function verifyToken(token: string): Promise<TokenPayload | null> {
   try {
-    const { payload } = await jwtVerify(token, key, {
+    const { payload } = await jwtVerify(token, getJwtKey(), {
       algorithms: ['HS256'],
     });
     return payload as unknown as TokenPayload;
@@ -48,15 +50,51 @@ export async function verifyToken(token: string): Promise<TokenPayload | null> {
   }
 }
 
+/** Max wrong attempts allowed against a single emailed 6-digit code before it is invalidated. */
+export const MAX_CODE_ATTEMPTS = 5;
+
+/** Cryptographically secure 6-digit one-time code. */
+export function generateOtp(): string {
+  return randomInt(100000, 1000000).toString();
+}
+
+/**
+ * Returns the current session, re-validated against the database.
+ * Sessions last 365 days, so the role/active flag baked into the JWT can be stale:
+ * a deactivated user must lose access immediately and a demoted user must lose
+ * their old privileges, so both are read fresh from the User document.
+ *
+ * Returns null for a missing/invalid token or a deleted/deactivated user. Database
+ * errors are thrown (not turned into "logged out"), so callers answer 500 and the
+ * client keeps the user signed in through a temporary outage.
+ */
 export async function getSession(): Promise<TokenPayload | null> {
+  let payload: TokenPayload | null;
   try {
     const cookieStore = await cookies();
     const token = cookieStore.get(COOKIE_NAME)?.value;
     if (!token) return null;
-    return await verifyToken(token);
+    payload = await verifyToken(token);
   } catch {
     return null;
   }
+  if (!payload?.userId || !mongoose.isValidObjectId(payload.userId)) return null;
+
+  await connectToDatabase();
+  const user = await User.findById(payload.userId)
+    .select('role isActive email name employeeId department designation')
+    .lean();
+  if (!user || !user.isActive) return null;
+
+  return {
+    ...payload,
+    role: user.role,
+    email: user.email,
+    name: user.name,
+    employeeId: user.employeeId,
+    department: user.department,
+    designation: user.designation,
+  };
 }
 
 export async function setSessionCookie(payload: TokenPayload): Promise<string> {
