@@ -9,7 +9,7 @@ const GENERIC_OK = 'If this email belongs to an unverified account, a fresh 6-di
 
 export async function POST(req: NextRequest) {
   try {
-    const { email } = await req.json();
+    const { email } = await req.json().catch(() => ({}));
 
     if (!email) {
       return NextResponse.json(

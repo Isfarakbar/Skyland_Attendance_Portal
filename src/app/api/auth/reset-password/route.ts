@@ -6,7 +6,7 @@ import { getClientIp, rateLimit } from '@/lib/rateLimit';
 
 export async function POST(req: NextRequest) {
   try {
-    const { email, code, newPassword } = await req.json();
+    const { email, code, newPassword } = await req.json().catch(() => ({}));
 
     if (!email || !code || !newPassword) {
       return NextResponse.json(

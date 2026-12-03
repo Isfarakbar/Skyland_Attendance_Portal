@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
           totalBreakMinutes: 0,
         },
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
     );
 
     return NextResponse.json({
@@ -81,7 +81,7 @@ export async function DELETE(req: NextRequest) {
     const attendance = await Attendance.findOneAndUpdate(
       { user: targetUserId, date },
       { $set: { employeeNote: '' } },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     return NextResponse.json({

@@ -8,7 +8,7 @@ const INVALID_CODE = 'Invalid or expired verification code. Please check your em
 
 export async function POST(req: NextRequest) {
   try {
-    const { email, code } = await req.json();
+    const { email, code } = await req.json().catch(() => ({}));
 
     if (!email || !code) {
       return NextResponse.json(

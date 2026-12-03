@@ -99,7 +99,7 @@ export default function CeoDashboardView({
             </div>
           </div>
           <p className="text-2xl sm:text-3xl font-black text-white mt-2">
-            {stats?.totalEmployees || 0}
+            {stats ? stats.totalEmployees || 0 : '…'}
           </p>
           <div className="text-[11px] text-slate-400 font-medium mt-1">
             Active registered employees
@@ -115,7 +115,7 @@ export default function CeoDashboardView({
             </div>
           </div>
           <p className="text-2xl sm:text-3xl font-black text-emerald-400 mt-2">
-            {stats?.presentToday || 0}
+            {stats ? stats.presentToday || 0 : '…'}
           </p>
           <div className="text-[11px] text-emerald-300 font-medium mt-1">
             Checked in today
@@ -143,7 +143,7 @@ export default function CeoDashboardView({
           <p className={`text-2xl sm:text-3xl font-black mt-2 ${
             (stats?.lateToday || 0) > 0 ? 'text-amber-300' : 'text-white'
           }`}>
-            {stats?.lateToday || 0}
+            {stats ? stats.lateToday || 0 : '…'}
           </p>
           <p className="text-[11px] text-slate-400 font-medium mt-1">
             {(stats?.lateToday || 0) > 0 ? 'Requires attention' : 'Zero late arrivals'}
@@ -159,7 +159,7 @@ export default function CeoDashboardView({
             </div>
           </div>
           <p className="text-2xl sm:text-3xl font-black text-rose-400 mt-2">
-            {stats?.absentToday || 0}
+            {stats ? stats.absentToday || 0 : '…'}
           </p>
           <p className="text-[11px] text-slate-400 font-medium mt-1">No check-in recorded yet</p>
         </div>
@@ -173,7 +173,7 @@ export default function CeoDashboardView({
             </div>
           </div>
           <p className="text-2xl sm:text-3xl font-black text-blue-400 mt-2">
-            {stats?.onLeaveToday || 0}
+            {stats ? stats.onLeaveToday || 0 : '…'}
           </p>
           <p className="text-[11px] text-slate-400 font-medium mt-1">Official leaves</p>
         </div>
@@ -204,7 +204,9 @@ export default function CeoDashboardView({
           </div>
         </div>
 
-        {lateEmployees.length === 0 ? (
+        {!stats ? (
+          <div className="py-8 text-center text-slate-500 text-xs">Loading today&apos;s attendance…</div>
+        ) : lateEmployees.length === 0 ? (
           <div className="py-8 text-center flex flex-col items-center justify-center">
             <div className="w-12 h-12 rounded-full bg-emerald-950/80 text-emerald-400 flex items-center justify-center mb-2 border border-emerald-800">
               <CheckCircle2 className="w-6 h-6" />

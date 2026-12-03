@@ -28,12 +28,12 @@ export async function rateLimit(key: string, limit: number, windowSeconds: numbe
     doc = await RateLimit.findOneAndUpdate(
       { key },
       { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date(now.getTime() + windowSeconds * 1000) } },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
   } catch (err: unknown) {
     if ((err as { code?: number })?.code !== 11000) throw err;
     // Two concurrent first requests raced on the upsert; the document now exists
-    doc = await RateLimit.findOneAndUpdate({ key }, { $inc: { count: 1 } }, { new: true });
+    doc = await RateLimit.findOneAndUpdate({ key }, { $inc: { count: 1 } }, { returnDocument: 'after' });
   }
 
   if (doc && doc.count > limit) {

@@ -7,7 +7,7 @@ import { getClientIp, rateLimitAll } from '@/lib/rateLimit';
 
 export async function POST(req: NextRequest) {
   try {
-    const { email } = await req.json();
+    const { email } = await req.json().catch(() => ({}));
 
     if (!email) {
       return NextResponse.json(

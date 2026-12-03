@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { getSession } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
+import { normalizeAvatar } from '@/lib/avatar';
 import User from '@/models/User';
 
 const SENSITIVE_FIELDS = '-password -verificationCode -verificationCodeExpires -resetPasswordCode -resetPasswordExpires';
@@ -137,6 +138,14 @@ export async function PUT(
       }
     }
 
+    if (body.avatarUrl !== undefined) {
+      try {
+        updateData.avatarUrl = await normalizeAvatar(body.avatarUrl);
+      } catch (e) {
+        return NextResponse.json({ success: false, error: e instanceof Error ? e.message : 'Invalid photo' }, { status: 400 });
+      }
+    }
+
     if (body.dateOfBirth !== undefined) {
       const cleanDob = typeof body.dateOfBirth === 'string' ? body.dateOfBirth.trim() : '';
       updateData.dateOfBirth = cleanDob ? (cleanDob.includes('T') ? cleanDob.split('T')[0] : cleanDob) : '';
@@ -205,7 +214,7 @@ export async function PUT(
       updateData.isEmailVerified = true;
     }
 
-    const updatedUser = await User.findByIdAndUpdate(id, updateData, { new: true, runValidators: true }).select(SENSITIVE_FIELDS);
+    const updatedUser = await User.findByIdAndUpdate(id, updateData, { returnDocument: 'after', runValidators: true }).select(SENSITIVE_FIELDS);
     if (!updatedUser) {
       return NextResponse.json({ success: false, error: 'Employee not found' }, { status: 404 });
     }

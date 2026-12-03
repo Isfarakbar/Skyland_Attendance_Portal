@@ -6,6 +6,7 @@ import User from '@/models/User';
 import CompanySettings from '@/models/CompanySettings';
 import DailyTask from '@/models/DailyTask';
 import { normalizeReport, validateReport } from '@/lib/taskReportRules';
+import { checkGpsAccuracy } from '@/lib/locationRules';
 import { isSheetsConfigured, syncReportToSheet } from '@/lib/googleSheets';
 import { getTodayDateString, evaluateAttendanceStatus, DEFAULT_TIMEZONE, calculateWorkMinutes, calculateBreakMinutes } from '@/lib/attendanceUtils';
 
@@ -16,7 +17,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { latitude, longitude, accuracy, siteName, notes, action, workMode, taskReport } = await req.json();
+    const { latitude, longitude, accuracy, siteName, notes, action, workMode, taskReport } = await req.json().catch(() => ({}));
 
     // Every check-out must carry the day's work report
     if (action === 'check-out') {
@@ -48,6 +49,12 @@ export async function POST(req: NextRequest) {
         },
         { status: 400 }
       );
+    }
+
+    // Only an exact GPS fix is accepted (no rough network location)
+    const accuracyError = checkGpsAccuracy(accuracy);
+    if (accuracyError) {
+      return NextResponse.json({ success: false, error: accuracyError, imprecise: true }, { status: 400 });
     }
 
     await connectToDatabase();
@@ -105,7 +112,7 @@ export async function POST(req: NextRequest) {
         latitude: latNum,
         longitude: lngNum,
         siteName: siteName?.trim() || attendance.location?.siteName || 'Verified GPS Check-Out',
-        accuracy: accuracy ? Number(accuracy) : undefined,
+        accuracy: Math.round(Number(accuracy) * 10) / 10,
       };
 
       if (!attendance.location?.latitude) {
@@ -130,7 +137,7 @@ export async function POST(req: NextRequest) {
           },
           $setOnInsert: { isDayReport: true },
         },
-        { upsert: true, new: true }
+        { upsert: true, returnDocument: 'after' }
       );
       await attendance.save();
 
@@ -184,7 +191,7 @@ export async function POST(req: NextRequest) {
           latitude: latNum,
           longitude: lngNum,
           siteName: locationLabel,
-          accuracy: accuracy ? Number(accuracy) : undefined,
+          accuracy: Math.round(Number(accuracy) * 10) / 10,
         },
         notes: noteText,
         source: 'WEB',
@@ -201,7 +208,7 @@ export async function POST(req: NextRequest) {
         latitude: latNum,
         longitude: lngNum,
         siteName: locationLabel,
-        accuracy: accuracy ? Number(accuracy) : undefined,
+        accuracy: Math.round(Number(accuracy) * 10) / 10,
       };
       attendance.notes = noteText;
     }
