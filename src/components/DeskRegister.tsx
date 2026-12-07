@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { AttendanceStatus } from '@/models/Attendance';
 import EmployeeProfileModal from '@/components/EmployeeProfileModal';
+import LocationAccuracyBadge from '@/components/LocationAccuracyBadge';
 
 interface RegisterEmployee {
   userId: string;
@@ -753,6 +754,7 @@ export default function DeskRegister() {
                             >
                               [GPS Map]
                             </a>
+                            <LocationAccuracyBadge accuracy={emp.location.accuracy} />
                           </div>
                         )}
                       </td>

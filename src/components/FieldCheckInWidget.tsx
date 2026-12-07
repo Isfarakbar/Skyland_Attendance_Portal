@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { CheckCircle2, AlertCircle, LogIn, LogOut, Building, Home, Clock, ClipboardList, X, Navigation } from 'lucide-react';
 import { format } from 'date-fns';
 import { countWords, validateReport, REPORT_MAX_WORDS, REPORT_MIN_WORDS } from '@/lib/taskReportRules';
-import { GPS_GOOD_ACCURACY_M, GPS_MAX_ACCURACY_M, GPS_WAIT_MS } from '@/lib/locationRules';
+import { GPS_EXACT_ACCURACY_M, GPS_GOOD_ACCURACY_M, GPS_MAX_ACCURACY_M, GPS_WAIT_MS } from '@/lib/locationRules';
 
 interface FieldCheckInWidgetProps {
   todayData: {
@@ -58,8 +58,9 @@ export default function FieldCheckInWidget({ todayData, onRefresh }: FieldCheckI
     };
   }, [onRefresh, todayData?.todayDate]);
 
-  // Exact GPS only: keep listening until a reading is precise enough, never fall back
-  // to rough network location (which can be kilometres off).
+  // Keep listening for the most accurate reading. Accept straight away when it is exact,
+  // accept a Wi-Fi-level reading (up to GPS_MAX_ACCURACY_M) only after waiting for better,
+  // and refuse anything rougher (network location can be kilometres off).
   const acquireLiveGps = (onSuccess: (coords: GeolocationCoordinates) => void, onError: (msg: string) => void) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       onError('Location is not available on this device. Please turn on GPS / Location.');
@@ -67,6 +68,7 @@ export default function FieldCheckInWidget({ todayData, onRefresh }: FieldCheckI
     }
     let best: GeolocationCoordinates | null = null;
     let done = false;
+    const startedAt = Date.now();
     const finish = (fn: () => void) => {
       if (done) return;
       done = true;
@@ -79,7 +81,8 @@ export default function FieldCheckInWidget({ todayData, onRefresh }: FieldCheckI
       (pos) => {
         if (!best || pos.coords.accuracy < best.accuracy) best = pos.coords;
         setGpsAccuracy(Math.round(best.accuracy));
-        if (best.accuracy <= GPS_GOOD_ACCURACY_M) finish(() => onSuccess(best!));
+        const exactAfterWait = best.accuracy <= GPS_EXACT_ACCURACY_M && Date.now() - startedAt > 5000;
+        if (best.accuracy <= GPS_GOOD_ACCURACY_M || exactAfterWait) finish(() => onSuccess(best!));
       },
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
@@ -93,7 +96,7 @@ export default function FieldCheckInWidget({ todayData, onRefresh }: FieldCheckI
       finish(() => {
         if (best && best.accuracy <= GPS_MAX_ACCURACY_M) onSuccess(best);
         else onError(best
-          ? `Could not get your exact location (best was ±${Math.round(best.accuracy)} m, needs ${GPS_MAX_ACCURACY_M} m or better). Turn on Precise Location, move near a window or outside, and try again.`
+          ? `Could not get an accurate location (best was ±${Math.round(best.accuracy)} m, needs ${GPS_MAX_ACCURACY_M} m or better). Turn on Precise Location, move near a window or outside, and try again.`
           : 'Could not get your GPS location. Make sure Location is ON, then try again near a window or outside.');
       });
     }, GPS_WAIT_MS);

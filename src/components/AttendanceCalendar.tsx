@@ -14,6 +14,7 @@ import {
   MapPin,
   Info,
 } from 'lucide-react';
+import LocationAccuracyBadge from '@/components/LocationAccuracyBadge';
 
 interface AttendanceRecord {
   _id: string;
@@ -23,8 +24,8 @@ interface AttendanceRecord {
   isWorkFromHome?: boolean;
   clockIn: string | null;
   clockOut: string | null;
-  location?: { latitude?: number; longitude?: number; siteName?: string } | null;
-  checkOutLocation?: { latitude?: number; longitude?: number; siteName?: string } | null;
+  location?: { latitude?: number; longitude?: number; siteName?: string; accuracy?: number } | null;
+  checkOutLocation?: { latitude?: number; longitude?: number; siteName?: string; accuracy?: number } | null;
   totalWorkMinutes: number;
   notes?: string;
   employeeNote?: string;
@@ -799,6 +800,9 @@ export default function AttendanceCalendar({ currentUserId, userRole }: Attendan
                           Check-In Map
                         </a>
                       )}
+                      {selectedDayDetail.record.location?.latitude && (
+                        <LocationAccuracyBadge accuracy={selectedDayDetail.record.location.accuracy} />
+                      )}
                       {selectedDayDetail.record.checkOutLocation?.latitude && (
                         <a
                           href={`https://www.google.com/maps?q=${selectedDayDetail.record.checkOutLocation.latitude},${selectedDayDetail.record.checkOutLocation.longitude}`}
@@ -808,6 +812,9 @@ export default function AttendanceCalendar({ currentUserId, userRole }: Attendan
                         >
                           Check-Out Map
                         </a>
+                      )}
+                      {selectedDayDetail.record.checkOutLocation?.latitude && (
+                        <LocationAccuracyBadge accuracy={selectedDayDetail.record.checkOutLocation.accuracy} />
                       )}
                     </div>
                   </div>
@@ -1098,6 +1105,9 @@ export default function AttendanceCalendar({ currentUserId, userRole }: Attendan
                           Check-In Pin
                         </a>
                       )}
+                      {selectedDayDetail.record?.location?.latitude && (
+                        <LocationAccuracyBadge accuracy={selectedDayDetail.record.location.accuracy} />
+                      )}
                       {selectedDayDetail.record?.checkOutLocation?.latitude && (
                         <a
                           href={`https://www.google.com/maps?q=${selectedDayDetail.record.checkOutLocation.latitude},${selectedDayDetail.record.checkOutLocation.longitude}`}
@@ -1108,6 +1118,9 @@ export default function AttendanceCalendar({ currentUserId, userRole }: Attendan
                           <MapPin className="w-3 h-3" />
                           Check-Out Pin
                         </a>
+                      )}
+                      {selectedDayDetail.record?.checkOutLocation?.latitude && (
+                        <LocationAccuracyBadge accuracy={selectedDayDetail.record.checkOutLocation.accuracy} />
                       )}
                     </div>
                   </div>
