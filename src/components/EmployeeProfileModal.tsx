@@ -16,6 +16,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { format } from 'date-fns';
+import LocationAccuracyBadge from '@/components/LocationAccuracyBadge';
 
 interface EmployeeProfileModalProps {
   employeeId: string; // User._id
@@ -453,14 +454,17 @@ export default function EmployeeProfileModal({ employeeId, onClose }: EmployeePr
                             </td>
                             <td className="py-2.5">
                               {rec.location?.latitude && rec.location?.longitude ? (
-                                <a
-                                  href={`https://www.google.com/maps?q=${rec.location.latitude},${rec.location.longitude}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-orange-400 hover:underline font-bold text-[11px]"
-                                >
-                                  View Map
-                                </a>
+                                <span className="inline-flex items-center gap-1.5">
+                                  <a
+                                    href={`https://www.google.com/maps?q=${rec.location.latitude},${rec.location.longitude}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-orange-400 hover:underline font-bold text-[11px]"
+                                  >
+                                    View Map
+                                  </a>
+                                  <LocationAccuracyBadge accuracy={rec.location?.accuracy} />
+                                </span>
                               ) : (
                                 <span className="text-slate-500">—</span>
                               )}

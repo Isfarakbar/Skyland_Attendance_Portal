@@ -13,6 +13,7 @@ import {
   Palmtree,
   ArrowUpRight,
 } from 'lucide-react';
+import LocationAccuracyBadge from '@/components/LocationAccuracyBadge';
 
 interface AdminDashboardViewProps {
   stats: any;
@@ -244,6 +245,7 @@ export default function AdminDashboardView({
                               View Map →
                             </a>
                           )}
+                          {hasGps && <LocationAccuracyBadge accuracy={record.location?.accuracy} />}
                         </div>
                       </div>
                     </div>

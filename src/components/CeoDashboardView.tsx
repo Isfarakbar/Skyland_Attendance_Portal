@@ -14,6 +14,7 @@ import {
   Palmtree,
   ArrowUpRight,
 } from 'lucide-react';
+import LocationAccuracyBadge from '@/components/LocationAccuracyBadge';
 
 interface CeoDashboardViewProps {
   stats: any;
@@ -272,15 +273,18 @@ export default function CeoDashboardView({
                     </span>
 
                     {record.location?.latitude && (
-                      <a
-                        href={`https://www.google.com/maps?q=${record.location.latitude},${record.location.longitude}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-orange-400 font-bold hover:underline flex items-center gap-1"
-                      >
-                        <span>View Map</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
+                      <span className="flex items-center gap-2">
+                        <LocationAccuracyBadge accuracy={record.location?.accuracy} />
+                        <a
+                          href={`https://www.google.com/maps?q=${record.location.latitude},${record.location.longitude}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-orange-400 font-bold hover:underline flex items-center gap-1"
+                        >
+                          <span>View Map</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </span>
                     )}
                   </div>
                 </div>
@@ -391,6 +395,8 @@ export default function CeoDashboardView({
                     </span>
 
                     {hasGps && (
+                      <span className="flex items-center gap-2 shrink-0">
+                      <LocationAccuracyBadge accuracy={record.location?.accuracy} />
                       <a
                         href={`https://www.google.com/maps?q=${record.location.latitude},${record.location.longitude}`}
                         target="_blank"
@@ -400,6 +406,7 @@ export default function CeoDashboardView({
                         <span>GPS Pin</span>
                         <ExternalLink className="w-3 h-3" />
                       </a>
+                      </span>
                     )}
                   </div>
                 </div>
