@@ -24,7 +24,7 @@ const fmtTime = (d?: string | null) => { try { return d ? format(new Date(d), 'h
 const cell = 'border border-slate-700/70 px-3 py-2 align-top text-xs';
 
 /** Excel-style month sheet: one row per day, with the tasks column editable for any day up to today. */
-export default function WorkSheetGrid({ userId }: { userId: string }) {
+export default function WorkSheetGrid({ userId, asAdmin = false, readOnly = false }: { userId: string; asAdmin?: boolean; readOnly?: boolean }) {
   const today = localDate();
   const [month, setMonth] = useState(today.slice(0, 7));
   const [reports, setReports] = useState<Record<string, string>>({});
@@ -44,7 +44,7 @@ export default function WorkSheetGrid({ userId }: { userId: string }) {
     try {
       const [t, a] = await Promise.all([
         fetch(`/api/tasks?userId=${userId}&month=${month}`).then((r) => r.json()),
-        fetch(`/api/attendance/history?month=${month}`).then((r) => r.json()),
+        fetch(`/api/attendance/history?month=${month}${asAdmin ? `&userId=${userId}` : ''}`).then((r) => r.json()),
       ]);
       const rep: Record<string, string> = {};
       for (const x of t.tasks || []) if (x.isDayReport) rep[x.date] = x.description;
@@ -92,7 +92,7 @@ export default function WorkSheetGrid({ userId }: { userId: string }) {
       const res = await fetch('/api/tasks/report', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date: editing, description: draft }),
+        body: JSON.stringify({ date: editing, description: draft, ...(asAdmin ? { userId } : {}) }),
       });
       const data = await res.json();
       if (data.success) {
@@ -148,11 +148,11 @@ export default function WorkSheetGrid({ userId }: { userId: string }) {
   const btn = 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 border border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800 flex items-center gap-1.5 cursor-pointer disabled:opacity-50';
 
   return (
-    <div className="bg-[#131E36] border border-slate-800 rounded-3xl p-5 sm:p-7 shadow-xs space-y-4">
+    <div className={asAdmin ? 'space-y-4' : 'bg-[#131E36] border border-slate-800 rounded-3xl p-5 sm:p-7 shadow-xs space-y-4'}>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-black text-white">My Daily Work Sheet</h2>
-          <p className="text-xs text-slate-400 mt-0.5">Click any day&apos;s tasks to add or edit it. Works for today and all previous days.</p>
+          <h2 className="text-xl font-black text-white">{asAdmin ? 'Daily Work Sheet' : 'My Daily Work Sheet'}</h2>
+          <p className="text-xs text-slate-400 mt-0.5">{readOnly ? 'Daily reports by day.' : 'Click the tasks of any day to add or edit them. Works for today and all previous days.'}</p>
         </div>
         <div className="flex items-center gap-2">
           <button type="button" onClick={load} className={btn} title="Refresh"><RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /></button>
@@ -234,7 +234,7 @@ export default function WorkSheetGrid({ userId }: { userId: string }) {
                     ) : (
                       <button
                         type="button"
-                        disabled={isFuture}
+                        disabled={isFuture || readOnly}
                         onClick={() => startEdit(date)}
                         className="group w-full text-left px-3 py-2 min-h-9 hover:bg-slate-800/60 disabled:cursor-default cursor-pointer flex items-start justify-between gap-2"
                       >
@@ -243,9 +243,9 @@ export default function WorkSheetGrid({ userId }: { userId: string }) {
                             {text.split('\n').map((l) => `• ${l.replace(/^[-•*–]\s*/, '')}`).join('\n')}
                           </span>
                         ) : (
-                          <span className="text-slate-600">{isFuture ? '' : 'Click to add'}</span>
+                          <span className="text-slate-600">{isFuture ? '' : readOnly ? 'No report' : 'Click to add'}</span>
                         )}
-                        {!isFuture && <Pencil className="w-3 h-3 text-slate-600 group-hover:text-orange-400 shrink-0 mt-0.5" />}
+                        {!isFuture && !readOnly && <Pencil className="w-3 h-3 text-slate-600 group-hover:text-orange-400 shrink-0 mt-0.5" />}
                       </button>
                     )}
                   </td>
