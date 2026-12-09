@@ -3,6 +3,7 @@ import { getSession } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
 import DailyTask from '@/models/DailyTask';
 import CompanySettings from '@/models/CompanySettings';
+import { getCachedSettings } from '@/lib/settingsCache';
 import { getTodayDateString, DEFAULT_TIMEZONE, isValidDateParam, isValidMonthParam } from '@/lib/attendanceUtils';
 
 export async function GET(req: NextRequest) {
@@ -68,7 +69,7 @@ export async function POST(req: NextRequest) {
 
     await connectToDatabase();
 
-    const settings = await CompanySettings.findOne().lean();
+    const settings = await getCachedSettings();
     const timezone = settings?.timezone || DEFAULT_TIMEZONE;
     const taskDate = (customDate && isValidDateParam(customDate)) ? customDate : getTodayDateString(new Date(), timezone);
 

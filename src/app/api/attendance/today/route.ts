@@ -3,6 +3,7 @@ import { getSession } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
 import Attendance from '@/models/Attendance';
 import CompanySettings from '@/models/CompanySettings';
+import { getCachedSettings } from '@/lib/settingsCache';
 import DailyTask from '@/models/DailyTask';
 import { getTodayDateString, calculateBreakMinutes } from '@/lib/attendanceUtils';
 
@@ -14,7 +15,7 @@ export async function GET() {
     }
 
     await connectToDatabase();
-    const settings = await CompanySettings.findOne().lean();
+    const settings = await getCachedSettings();
     const timezone = settings?.timezone || 'Asia/Karachi';
     const todayStr = getTodayDateString(new Date(), timezone);
 

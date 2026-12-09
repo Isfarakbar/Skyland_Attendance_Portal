@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
 import CompanySettings from '@/models/CompanySettings';
+import { clearSettingsCache } from '@/lib/settingsCache';
 import { isValidDateParam } from '@/lib/attendanceUtils';
 
 export async function GET() {
@@ -100,6 +101,7 @@ export async function PUT(req: NextRequest) {
     }
 
     await settings.save();
+    clearSettingsCache();
 
     return NextResponse.json({
       success: true,

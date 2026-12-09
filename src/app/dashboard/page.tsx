@@ -122,7 +122,7 @@ export default function DashboardPage() {
     fetchSessionAndData();
   }, []);
 
-  // Live 15-second background sync for real-time attendance updates
+  // Live 30-second background sync for real-time attendance updates
   useEffect(() => {
     if (!user) return;
     const isMgmt = ['developer', 'admin', 'ceo', 'manager'].includes(user.role);
@@ -134,12 +134,23 @@ export default function DashboardPage() {
           fetchTodayState();
         }
       }
-    }, 15000);
+    }, 30000);
     return () => clearInterval(interval);
   }, [user]);
 
   const fetchSessionAndData = async () => {
     try {
+      // Management users: start the stats request at the same time as the session check
+      // (role comes from the cached profile) instead of waiting for it to finish first.
+      let statsStarted = false;
+      try {
+        const cachedRole = JSON.parse(localStorage.getItem('skyland_user_cache') || 'null')?.role;
+        if (['developer', 'admin', 'ceo', 'manager'].includes(cachedRole)) {
+          statsStarted = true;
+          fetchDashboardStats();
+        }
+      } catch {}
+
       const [meRes, todayRes] = await Promise.all([
         fetch('/api/auth/me'),
         fetch('/api/attendance/today'),
@@ -180,7 +191,7 @@ export default function DashboardPage() {
         setTodayData(todayJson);
       }
 
-      if (['developer', 'admin', 'ceo', 'manager'].includes(data.user.role)) {
+      if (!statsStarted && ['developer', 'admin', 'ceo', 'manager'].includes(data.user.role)) {
         fetchDashboardStats();
       }
     } catch (err) {

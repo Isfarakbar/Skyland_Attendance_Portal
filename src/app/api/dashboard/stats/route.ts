@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
-import { withSmallAvatars } from '@/lib/avatar';
+import { withAvatarLinks } from '@/lib/avatar';
 import Attendance from '@/models/Attendance';
 import User from '@/models/User';
 import LeaveRequest from '@/models/LeaveRequest';
 import DailyTask from '@/models/DailyTask';
 import CompanySettings from '@/models/CompanySettings';
+import { getCachedSettings } from '@/lib/settingsCache';
 import { getTodayDateString, getClockInMinutesInTimezone } from '@/lib/attendanceUtils';
 
 export async function GET() {
@@ -20,7 +21,7 @@ export async function GET() {
     }
 
     await connectToDatabase();
-    const settings = await CompanySettings.findOne().lean();
+    const settings = await getCachedSettings();
     const timezone = settings?.timezone || 'Asia/Karachi';
     const todayStr = getTodayDateString(new Date(), timezone);
     const officeStartTime = settings?.officeStartTime || '09:00';
@@ -38,17 +39,13 @@ export async function GET() {
         .select('_id name email employeeId department designation avatarUrl phone')
         .sort({ name: 1 })
         .lean(),
-      Attendance.find({ date: todayStr })
-        .populate('user', '_id name email employeeId department designation avatarUrl phone')
-        .lean(),
+      Attendance.find({ date: todayStr }).lean(),
       LeaveRequest.countDocuments({ status: 'PENDING' }),
       LeaveRequest.find({
         status: 'APPROVED',
         startDate: { $lte: todayStr },
         endDate: { $gte: todayStr },
-      })
-        .populate('user', '_id name email employeeId department designation')
-        .lean(),
+      }).select('user').lean(),
       DailyTask.find({ date: todayStr })
         .populate('user', 'name employeeId department designation avatarUrl')
         .sort({ createdAt: -1 })
@@ -121,7 +118,7 @@ export async function GET() {
     const onLeaveToday = approvedLeaves.length;
     const absentToday = absentEmployees.length;
 
-    return NextResponse.json(await withSmallAvatars({
+    return NextResponse.json(await withAvatarLinks({
       success: true,
       stats: {
         totalEmployees,
@@ -134,7 +131,6 @@ export async function GET() {
       lateEmployees,
       presentEmployees,
       absentEmployees,
-      approvedLeavesToday: approvedLeaves,
       recentTasks,
     }));
   } catch (error: unknown) {
