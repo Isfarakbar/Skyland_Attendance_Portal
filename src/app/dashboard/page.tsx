@@ -399,7 +399,7 @@ export default function DashboardPage() {
                 </button>
               </div>
               {isElevatedUser && <TaskSheetPanel />}
-              <DailyTaskSection userId={!isElevatedUser ? (user?._id || user?.id) : undefined} />
+              <DailyTaskSection userId={!isElevatedUser ? (user?._id || user?.id) : undefined} canEdit={isAdmin} />
             </div>
           )}
 

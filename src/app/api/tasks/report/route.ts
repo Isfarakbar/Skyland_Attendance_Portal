@@ -3,6 +3,7 @@ import { getSession } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
 import DailyTask from '@/models/DailyTask';
 import Attendance from '@/models/Attendance';
+import User from '@/models/User';
 import CompanySettings from '@/models/CompanySettings';
 import { normalizeReport, validateReport } from '@/lib/taskReportRules';
 import { isSheetsConfigured, syncReportToSheet } from '@/lib/googleSheets';
@@ -15,12 +16,24 @@ export async function PUT(req: NextRequest) {
     if (!session) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
-    const { date, description } = await req.json().catch(() => ({}));
+    const { date, description, userId } = await req.json().catch(() => ({}));
     if (typeof date !== 'string' || !isValidDateParam(date)) {
       return NextResponse.json({ success: false, error: 'Please pick a valid date' }, { status: 400 });
     }
 
     await connectToDatabase();
+
+    // Admins (and developers) may edit any employee's report; everyone else only their own
+    let ownerId = session.userId;
+    if (typeof userId === 'string' && userId !== session.userId) {
+      if (!['developer', 'admin'].includes(session.role)) {
+        return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+      }
+      if (!(await User.exists({ _id: userId }))) {
+        return NextResponse.json({ success: false, error: 'Employee not found' }, { status: 404 });
+      }
+      ownerId = userId;
+    }
     const settings = await CompanySettings.findOne().lean();
     const todayStr = getTodayDateString(new Date(), settings?.timezone || DEFAULT_TIMEZONE);
     if (date > todayStr) {
@@ -29,7 +42,7 @@ export async function PUT(req: NextRequest) {
 
     const text = normalizeReport(typeof description === 'string' ? description : '');
     if (!text) {
-      await DailyTask.deleteOne({ user: session.userId, date, isDayReport: true });
+      await DailyTask.deleteOne({ user: ownerId, date, isDayReport: true });
       return NextResponse.json({ success: true, removed: true, message: 'Report cleared' });
     }
     const problem = validateReport(text);
@@ -37,7 +50,7 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ success: false, error: problem }, { status: 400 });
     }
 
-    const att = await Attendance.findOne({ user: session.userId, date }).select('totalWorkMinutes clockOut').lean();
+    const att = await Attendance.findOne({ user: ownerId, date }).select('totalWorkMinutes clockOut').lean();
     const set: Record<string, unknown> = {
       title: 'Daily Work Report',
       description: text,
@@ -48,7 +61,7 @@ export async function PUT(req: NextRequest) {
     if (att?.clockOut) set.hoursSpent = Math.round(((att.totalWorkMinutes || 0) / 60) * 10) / 10;
 
     const report = await DailyTask.findOneAndUpdate(
-      { user: session.userId, date, isDayReport: true },
+      { user: ownerId, date, isDayReport: true },
       { $set: set, $setOnInsert: { isDayReport: true } },
       { upsert: true, returnDocument: 'after' }
     );
