@@ -21,6 +21,7 @@ import {
   CalendarDays,
   X,
 } from 'lucide-react';
+import DayReportEditor from './DayReportEditor';
 
 interface TaskItem {
   _id: string;
@@ -407,6 +408,8 @@ export default function DailyTaskSection({ userId }: DailyTaskSectionProps) {
 
   return (
     <div className="space-y-6">
+      {!isAdminMode && userId && <DayReportEditor userId={userId} onSaved={fetchTasks} />}
+
       {/* Main Container */}
       <div className="bg-[#131E36] border border-slate-800 rounded-3xl p-5 sm:p-7 shadow-xs">
         {/* Top Header */}
@@ -422,7 +425,7 @@ export default function DailyTaskSection({ userId }: DailyTaskSectionProps) {
             <p className="text-xs text-slate-400 mt-0.5">
               {isAdminMode
                 ? 'Review detailed staff tasks, inspect historical work dates, track logged hours, and identify project blockers.'
-                : 'Your daily reports. A new report is added each time you check out.'}
+                : 'Your daily reports. Use the editor above to add or change any day.'}
             </p>
           </div>
 
