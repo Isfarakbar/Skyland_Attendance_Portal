@@ -21,7 +21,7 @@ import {
   CalendarDays,
   X,
 } from 'lucide-react';
-import DayReportEditor from './DayReportEditor';
+import WorkSheetGrid from './WorkSheetGrid';
 
 interface TaskItem {
   _id: string;
@@ -406,10 +406,10 @@ export default function DailyTaskSection({ userId }: DailyTaskSectionProps) {
     );
   };
 
+  if (!isAdminMode && userId) return <WorkSheetGrid userId={userId} />;
+
   return (
     <div className="space-y-6">
-      {!isAdminMode && userId && <DayReportEditor userId={userId} onSaved={fetchTasks} />}
-
       {/* Main Container */}
       <div className="bg-[#131E36] border border-slate-800 rounded-3xl p-5 sm:p-7 shadow-xs">
         {/* Top Header */}
