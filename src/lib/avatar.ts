@@ -74,3 +74,27 @@ export async function withSmallAvatars<T>(data: T): Promise<T> {
   await walk(data);
   return data;
 }
+
+/**
+ * For list payloads: swaps each stored photo (base64) for a short cacheable link
+ * (/api/avatar/<userId>?v=<version>), so lists stay tiny and photos load once per browser.
+ * Objects without an `_id` fall back to the thumbnail behaviour.
+ */
+export async function withAvatarLinks<T>(data: T): Promise<T> {
+  const walk = async (v: unknown): Promise<void> => {
+    if (Array.isArray(v)) {
+      await Promise.all(v.map(walk));
+    } else if (isPlainObject(v)) {
+      const url = v.avatarUrl;
+      if (typeof url === 'string' && url.startsWith('data:') && v._id) {
+        v.avatarUrl = `/api/avatar/${String(v._id)}?v=${url.length}`;
+      }
+      await Promise.all(Object.keys(v).map(async (k) => {
+        if (k === 'avatarUrl' && typeof v[k] === 'string') v[k] = await thumbnail(v[k] as string);
+        else await walk(v[k]);
+      }));
+    }
+  };
+  await walk(data);
+  return data;
+}

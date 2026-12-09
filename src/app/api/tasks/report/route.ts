@@ -5,6 +5,7 @@ import DailyTask from '@/models/DailyTask';
 import Attendance from '@/models/Attendance';
 import User from '@/models/User';
 import CompanySettings from '@/models/CompanySettings';
+import { getCachedSettings } from '@/lib/settingsCache';
 import { normalizeReport, validateReport } from '@/lib/taskReportRules';
 import { isSheetsConfigured, syncReportToSheet } from '@/lib/googleSheets';
 import { getTodayDateString, DEFAULT_TIMEZONE, isValidDateParam } from '@/lib/attendanceUtils';
@@ -34,7 +35,7 @@ export async function PUT(req: NextRequest) {
       }
       ownerId = userId;
     }
-    const settings = await CompanySettings.findOne().lean();
+    const settings = await getCachedSettings();
     const todayStr = getTodayDateString(new Date(), settings?.timezone || DEFAULT_TIMEZONE);
     if (date > todayStr) {
       return NextResponse.json({ success: false, error: 'You cannot write a report for a future date' }, { status: 400 });

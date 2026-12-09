@@ -4,6 +4,7 @@ import { connectToDatabase } from '@/lib/mongodb';
 import Attendance from '@/models/Attendance';
 import User from '@/models/User';
 import CompanySettings from '@/models/CompanySettings';
+import { getCachedSettings } from '@/lib/settingsCache';
 import DailyTask from '@/models/DailyTask';
 import { normalizeReport, validateReport } from '@/lib/taskReportRules';
 import { checkGpsAccuracy } from '@/lib/locationRules';
@@ -62,7 +63,7 @@ export async function POST(req: NextRequest) {
 
     const [user, settings] = await Promise.all([
       User.findById(session.userId).select('isActive').lean(),
-      CompanySettings.findOne().lean(),
+      getCachedSettings(),
     ]);
 
     if (!user || !user.isActive) {
