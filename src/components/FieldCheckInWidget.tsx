@@ -1,9 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { CheckCircle2, AlertCircle, LogIn, LogOut, Building, Home, Clock, ClipboardList, X, Navigation } from 'lucide-react';
+import { CheckCircle2, AlertCircle, LogIn, LogOut, Building, Home, Clock, ClipboardList } from 'lucide-react';
 import { format } from 'date-fns';
-import { countWords, validateReport, REPORT_MAX_WORDS, REPORT_MIN_WORDS } from '@/lib/taskReportRules';
 import { GPS_EXACT_ACCURACY_M, GPS_GOOD_ACCURACY_M, GPS_MAX_ACCURACY_M, GPS_WAIT_MS } from '@/lib/locationRules';
 
 interface FieldCheckInWidgetProps {
@@ -16,8 +15,6 @@ interface FieldCheckInWidgetProps {
   onRefresh: () => void;
 }
 
-const draftKey = (date?: string) => `skyland_checkout_report_${date || 'today'}`;
-
 export default function FieldCheckInWidget({ todayData, onRefresh }: FieldCheckInWidgetProps) {
   const attendance = todayData?.attendance;
   const dayReport = todayData?.dayReport;
@@ -29,12 +26,6 @@ export default function FieldCheckInWidget({ todayData, onRefresh }: FieldCheckI
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
-
-  // Check-out report form
-  const [showReport, setShowReport] = useState(false);
-  const [report, setReport] = useState('');
-  const [reportError, setReportError] = useState<string | null>(null);
-  const [pasteBlocked, setPasteBlocked] = useState(false);
 
   // Refresh when the app comes back to the foreground, and at midnight (Pakistan time)
   useEffect(() => {
@@ -144,37 +135,16 @@ export default function FieldCheckInWidget({ todayData, onRefresh }: FieldCheckI
     });
   };
 
-  const openReport = () => {
+  const handleCheckOut = () => {
     if (!isCheckedIn || isCheckedOut || busy) return;
-    setReport(localStorage.getItem(draftKey(todayData?.todayDate)) || '');
-    setReportError(null);
-    setPasteBlocked(false);
-    setShowReport(true);
-  };
-
-  const updateReport = (value: string) => {
-    setReport(value);
-    setReportError(null);
-    try { localStorage.setItem(draftKey(todayData?.todayDate), value); } catch { /* storage full or blocked */ }
-  };
-
-  const submitReportAndCheckOut = () => {
-    const problem = validateReport(report);
-    if (problem) {
-      setReportError(problem);
-      return;
-    }
     send('check-out', {
       siteName: attendance?.location?.siteName || 'Office GPS Check-Out',
-      taskReport: report,
     }, (ok, data) => {
       if (ok) {
-        try { localStorage.removeItem(draftKey(todayData?.todayDate)); } catch { /* ignore */ }
-        setShowReport(false);
-        setSuccessMsg('Report submitted and checked out. See you tomorrow!');
+        setSuccessMsg('You are checked out. See you tomorrow!');
         onRefresh();
       } else {
-        setReportError(data.error || 'Could not check out');
+        setError(data.error || 'Could not check out');
       }
     });
   };
@@ -186,8 +156,6 @@ export default function FieldCheckInWidget({ todayData, onRefresh }: FieldCheckI
   const clockIn = fmt(attendance?.clockIn);
   const clockOut = fmt(attendance?.clockOut);
   const workedMins = attendance?.totalWorkMinutes || 0;
-  const words = countWords(report);
-  const overLimit = words > REPORT_MAX_WORDS;
 
   const statusLabel = isCheckedOut ? 'Day complete' : isCheckedIn ? (attendance?.status === 'LATE' ? 'Checked in (late)' : 'Checked in') : 'Not checked in';
   const statusClass = isCheckedOut
@@ -250,7 +218,7 @@ export default function FieldCheckInWidget({ todayData, onRefresh }: FieldCheckI
 
         <button
           type="button"
-          onClick={openReport}
+          onClick={handleCheckOut}
           disabled={!isCheckedIn || isCheckedOut || !!busy}
           className={`h-28 sm:h-32 rounded-3xl font-black text-base sm:text-lg flex flex-col items-center justify-center gap-2 transition-all select-none ${
             !isCheckedIn
@@ -272,7 +240,7 @@ export default function FieldCheckInWidget({ todayData, onRefresh }: FieldCheckI
       )}
 
       {isCheckedIn && !isCheckedOut && !busy && (
-        <p className="text-[11px] text-slate-500 text-center">You will be asked for a short report of today&apos;s work before checking out.</p>
+        <p className="text-[11px] text-slate-500 text-center">Add or edit your daily work report any time from the Work Tasks tab.</p>
       )}
 
       {isCheckedOut && (
@@ -305,65 +273,6 @@ export default function FieldCheckInWidget({ todayData, onRefresh }: FieldCheckI
         <div className="p-3 bg-emerald-950/50 text-emerald-300 border border-emerald-800/80 rounded-2xl text-xs font-semibold flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
           <span>{successMsg}</span>
-        </div>
-      )}
-
-      {/* Report form shown before check-out */}
-      {showReport && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full sm:max-w-lg bg-[#131E36] border border-slate-700 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-lg font-black text-white">What did you work on today?</h3>
-                <p className="text-xs text-slate-400 mt-0.5">Main points only, one per line. Keep it short, in your own words.</p>
-              </div>
-              <button type="button" onClick={() => setShowReport(false)} disabled={!!busy} className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <textarea
-              value={report}
-              onChange={(e) => updateReport(e.target.value)}
-              onPaste={(e) => { e.preventDefault(); setPasteBlocked(true); }}
-              onDrop={(e) => e.preventDefault()}
-              rows={7}
-              autoFocus
-              placeholder={'- Installed 10 panels at Gulberg site\n- Followed up with 3 customers\n- Updated the stock register'}
-              className="w-full rounded-2xl bg-slate-950 border border-slate-700 focus:border-orange-500 focus:outline-none p-3.5 text-sm text-white placeholder:text-slate-600 resize-none"
-            />
-
-            <div className="flex items-center justify-between text-xs">
-              <span className={pasteBlocked ? 'text-amber-400' : 'text-slate-500'}>
-                {pasteBlocked ? 'Pasting is turned off. Please type your own points.' : `At least ${REPORT_MIN_WORDS} words.`}
-              </span>
-              <span className={`font-mono font-bold ${overLimit ? 'text-red-400' : words >= REPORT_MIN_WORDS ? 'text-emerald-400' : 'text-slate-400'}`}>
-                {words}/{REPORT_MAX_WORDS} words
-              </span>
-            </div>
-
-            {reportError && (
-              <div className="p-3 bg-red-950/50 text-red-300 border border-red-800/80 rounded-2xl text-xs font-semibold flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
-                <span>{reportError}</span>
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 gap-3">
-              <button type="button" onClick={() => setShowReport(false)} disabled={!!busy}
-                className="py-3 rounded-2xl bg-slate-900 border border-slate-700 text-slate-300 font-bold text-sm hover:bg-slate-800 cursor-pointer">
-                Cancel
-              </button>
-              <button type="button" onClick={submitReportAndCheckOut} disabled={!!busy || overLimit || words < REPORT_MIN_WORDS}
-                className="py-3 rounded-2xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black text-sm flex items-center justify-center gap-2 cursor-pointer">
-                {busy === 'check-out' ? (
-                  <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> {gpsAccuracy !== null ? `Locating ±${gpsAccuracy} m` : 'Checking out…'}</>
-                ) : (
-                  <><Navigation className="w-4 h-4" /> Submit &amp; Check Out</>
-                )}
-              </button>
-            </div>
-          </div>
         </div>
       )}
     </div>

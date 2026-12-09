@@ -19,9 +19,10 @@ export async function POST(req: NextRequest) {
 
     const { latitude, longitude, accuracy, siteName, notes, action, workMode, taskReport } = await req.json().catch(() => ({}));
 
-    // Every check-out must carry the day's work report
-    if (action === 'check-out') {
-      const reportError = validateReport(typeof taskReport === 'string' ? taskReport : '');
+    // The work report is optional at check-out; employees can add or edit it later
+    const reportText = typeof taskReport === 'string' ? normalizeReport(taskReport) : '';
+    if (action === 'check-out' && reportText) {
+      const reportError = validateReport(reportText);
       if (reportError) {
         return NextResponse.json({ success: false, error: reportError, reportRequired: true }, { status: 400 });
       }
@@ -123,28 +124,30 @@ export async function POST(req: NextRequest) {
         attendance.notes = `${attendance.notes ? attendance.notes + ' • ' : ''}${notes.trim()}`;
       }
 
-      // Save the report first: if that fails, the employee is not checked out and can retry
-      const report = await DailyTask.findOneAndUpdate(
-        { user: session.userId, date: todayStr, isDayReport: true },
-        {
-          $set: {
-            title: 'Daily Work Report',
-            description: normalizeReport(taskReport),
-            status: 'COMPLETED',
-            hoursSpent: Math.round((workMins / 60) * 10) / 10,
-            sheetSyncedAt: null,
-            sheetSyncError: null,
-          },
-          $setOnInsert: { isDayReport: true },
-        },
-        { upsert: true, returnDocument: 'after' }
-      );
       await attendance.save();
 
-      // Mirror into the Google Sheet after the response is sent, so check-out stays fast
-      if (isSheetsConfigured()) {
-        const reportId = String(report._id);
-        after(async () => { await syncReportToSheet(reportId); });
+      // Save the report only if one was written; otherwise it can be added later
+      if (reportText) {
+        const report = await DailyTask.findOneAndUpdate(
+          { user: session.userId, date: todayStr, isDayReport: true },
+          {
+            $set: {
+              title: 'Daily Work Report',
+              description: reportText,
+              status: 'COMPLETED',
+              hoursSpent: Math.round((workMins / 60) * 10) / 10,
+              sheetSyncedAt: null,
+              sheetSyncError: null,
+            },
+            $setOnInsert: { isDayReport: true },
+          },
+          { upsert: true, returnDocument: 'after' }
+        );
+        // Mirror into the Google Sheet after the response is sent, so check-out stays fast
+        if (isSheetsConfigured()) {
+          const reportId = String(report._id);
+          after(async () => { await syncReportToSheet(reportId); });
+        }
       }
 
       return NextResponse.json({
