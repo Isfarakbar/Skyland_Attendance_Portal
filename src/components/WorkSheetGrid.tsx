@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import {
-  ChevronLeft, ChevronRight, ClipboardPaste, FileSpreadsheet, Save, X, Pencil, RefreshCw, AlertCircle, CheckCircle2,
+  ChevronLeft, ChevronRight, ClipboardPaste, Save, X, Pencil, RefreshCw, AlertCircle, CheckCircle2,
 } from 'lucide-react';
 import { countWords, validateReport, REPORT_MAX_WORDS } from '@/lib/taskReportRules';
 
@@ -34,9 +34,7 @@ export default function WorkSheetGrid({ userId, asAdmin = false, readOnly = fals
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
-  const [importing, setImporting] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   const todayRowRef = useRef<HTMLTableRowElement>(null);
 
   const load = useCallback(async () => {
@@ -57,7 +55,7 @@ export default function WorkSheetGrid({ userId, asAdmin = false, readOnly = fals
     } finally {
       setLoading(false);
     }
-  }, [userId, month]);
+  }, [userId, month, asAdmin]);
 
   useEffect(() => { setEditing(null); load(); }, [load]);
   useEffect(() => { if (!loading) todayRowRef.current?.scrollIntoView({ block: 'center' }); }, [loading, month]);
@@ -120,26 +118,6 @@ export default function WorkSheetGrid({ userId, asAdmin = false, readOnly = fals
       if (clip.trim()) setDraft((t) => (t.trim() ? `${t.trimEnd()}\n${clip.trim()}` : clip.trim()));
     } catch {
       setMsg({ ok: false, text: 'Clipboard blocked. Click in the box and press Ctrl+V instead.' });
-    }
-  };
-
-  const importFile = async (file: File) => {
-    setImporting(true);
-    try {
-      const fd = new FormData();
-      fd.append('file', file);
-      const data = await fetch('/api/tasks/report/import', { method: 'POST', body: fd }).then((r) => r.json());
-      if (data.success) {
-        setDraft((t) => (t.trim() ? `${t.trimEnd()}\n${data.text}` : data.text));
-        setMsg({ ok: true, text: `Imported ${data.rows} lines. Check them, then Save.` });
-      } else {
-        setMsg({ ok: false, text: data.error || 'Could not read the file' });
-      }
-    } catch {
-      setMsg({ ok: false, text: 'Network problem while uploading' });
-    } finally {
-      setImporting(false);
-      if (fileRef.current) fileRef.current.value = '';
     }
   };
 
@@ -217,9 +195,6 @@ export default function WorkSheetGrid({ userId, asAdmin = false, readOnly = fals
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap gap-1.5">
                             <button type="button" onClick={pasteClipboard} className={btn}><ClipboardPaste className="w-3 h-3 text-orange-400" /> Paste</button>
-                            <button type="button" onClick={() => fileRef.current?.click()} disabled={importing} className={btn}>
-                              <FileSpreadsheet className="w-3 h-3 text-emerald-400" /> {importing ? 'Reading…' : 'Excel / CSV'}
-                            </button>
                           </div>
                           <div className="flex items-center gap-2">
                             <span className={`font-mono text-[11px] ${countWords(draft) > REPORT_MAX_WORDS ? 'text-red-400' : 'text-slate-500'}`}>{countWords(draft)} words</span>
@@ -255,7 +230,6 @@ export default function WorkSheetGrid({ userId, asAdmin = false, readOnly = fals
           </tbody>
         </table>
       </div>
-      <input ref={fileRef} type="file" accept=".xlsx,.csv,.txt" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) importFile(f); }} />
     </div>
   );
 }
